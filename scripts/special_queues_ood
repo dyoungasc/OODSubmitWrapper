@@ -1,0 +1,104 @@
+#!/bin/bash
+#
+#  Script special_queues
+#
+#  This script checks if you requested a job go in a queue that
+#  needs a secondary group permission, such as special queues
+#  then returns that permission
+#
+#
+# This software is the intellectual property of CSRA (formerly CSC) or any company that may obtain the rights from CSRA.  
+# The Alabama Supercomputer Authority has rights to continue using this software, but not to distribute it, 
+# even if a different professional services contractor is contracted.  Subsequent contracting organizations may use and edit
+# this software on behalf of the Alabama Supercomputer Authority, but may not distribute this or any modified version of it
+# to their other customers.
+
+
+# Stub for testing
+#echo " " >qfile2
+#exit
+
+# initialize variables
+extra_options=" "
+userid=$( whoami )
+
+if [ "$#" -ne 1 ]
+then
+  echo "0000.ERROR-special_queues_ood-wrong-number-of-arguments"
+  extra_options="exit"
+  echo $extra_options >qfile2
+  exit
+fi
+
+# initialize variables
+queue=$1
+
+
+#  see if I'm submitting to the special queue
+special_test=$( echo $queue | /usr/bin/grep special | /usr/bin/wc -l )
+if test $special_test -gt 0
+then
+  #  see if I have access to specialq 
+  special_access=$( groups $userid | grep specialq | wc -l )
+  if test $special_access -gt 0
+  then
+    #extra_options="-W group_list=specialq"
+    junk=0
+  else
+    echo "0000.ERROR-account-missing-special-queue-permissions"
+    extra_options="exit"
+    echo $extra_options >qfile2
+    exit
+  fi
+fi
+
+
+#  see if I'm submitting to the class queue
+class_test=`echo $queue | grep class | wc -l`
+if test $class_test -gt 0
+then
+  #  see if I have access to classq
+  class_access=`groups $userid | grep classq | wc -l`
+  if test $class_access -gt 0
+  then
+    #extra_options="-W group_list=classq"
+    junk=0
+  else
+    echo "0000.ERROR-research-account-has-no-class-queue-permissions"
+    extra_options="exit"
+    echo $extra_options >qfile2
+    exit
+  fi
+fi
+
+
+# enforcement of quotas
+#quota_test=`quota -q -Q | wc -l`
+#quota_test=`/scripts/quota_asn -q | grep exceeded | wc -l`
+#quota_test=`/scripts/2019_warning_quota.py | grep submitted | grep quota | wc -l`
+quota_test=$( /scripts/pfs_warning_quota.sh | /usr/bin/grep submitted | /usr/bin/grep quota | /usr/bin/wc -l )
+if test $quota_test -gt 0
+then
+  echo "0000.ERROR-account-is-over-disk-quota"
+  extra_options="exit"
+  echo $extra_options >qfile2
+  exit
+fi
+
+
+# enforcement of max 10000 files per user
+# whoami has proven to be more robust than $USER
+#count_test=`/scripts/2019_warning_quota.py | grep submitted | grep limit | wc -l`
+count_test=$( /scripts/pfs_warning_quota.sh | /usr/bin/grep submitted | /usr/bin/grep limit | /usr/bin/wc -l )
+if test $count_test -gt 0
+then
+  echo "0000.ERROR-account-is-over-file-number-quota"
+  extra_options="exit"
+  echo $extra_options >qfile2
+  exit
+fi
+
+echo $extra_options >qfile2
+
+exit
+

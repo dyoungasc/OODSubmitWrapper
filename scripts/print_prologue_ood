@@ -1,0 +1,30 @@
+
+#
+#  This is sourced from the job submit scripts.
+#  It prints prologue information to a prologue file.
+#
+
+prologue_file="prologue.txt"
+
+echo " " >$prologue_file
+echo "============================================================" >>$prologue_file
+echo "=====     Queued job information at submit time        ====="  >>$prologue_file
+echo "============================================================" >>$prologue_file
+
+echo "  The sourced template is: $source_file" >>$prologue_file
+echo "  The time limit is $time HH:MM:SS." >>$prologue_file
+echo "  The target directory is: $foo_job_dir" >>$prologue_file
+echo "  The OOD template directory is: $pwddir" >>$prologue_file
+echo "  The memory limit is: $memory" >>$prologue_file
+echo "  The job will start running after: $sttime" >>$prologue_file
+echo "  Job Name: $jobname" >>$prologue_file
+#echo "  Virtual queue: $queue" >>$prologue_file
+echo "  Queue: $queue" >>$prologue_file
+echo "  Constraints: $constraints" >>$prologue_file
+echo "  Command typed:" >>$prologue_file
+echo "$0 $1 $2 $3 $4 $5 $6 <STDIN" >>$prologue_file
+echo "  User provided input options" >>$prologue_file
+/usr/bin/grep foo_ $unique_script | /usr/bin/grep -v ^# >>$prologue_file
+echo "  Queue submit command:" >>$prologue_file
+echo "qsub $queue -j oe -N $jobname -a $sttime -r n -M $my_email ${limits}${constraints} $extra_options" >>$prologue_file
+

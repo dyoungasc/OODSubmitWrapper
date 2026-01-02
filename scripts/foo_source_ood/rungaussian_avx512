@@ -1,0 +1,347 @@
+#
+# This file is sourced by qsub_wrapper_ood
+# It is in bash format
+#
+
+# qquery_ood_type options NONE SINGLE GPU
+qquery_ood_type=NONE
+
+# check_inputs is where we can customize for this software
+check_inputs()
+{
+  foo_input1=$( /usr/bin/grep foo_input1 $unique_script | /usr/bin/grep -v ^# | /usr/bin/cut -f 2 -d '=' )
+  check_input1=$( echo $foo_input1 | /usr/bin/wc -c )
+  if [ "$check_input1" -lt "2" ]
+  then
+    echo "0000.ERROR-foo_input1-not-in-script"
+    rm $unique_script
+    exit
+  fi
+
+  foo_input2=$( /usr/bin/grep foo_input2 $unique_script | /usr/bin/grep -v ^# | /usr/bin/cut -f 2 -d '=' )
+  check_input2=$( echo $foo_input2 | /usr/bin/wc -c )
+  if [ "$check_input2" -lt "2" ]
+  then
+    foo_input2="none"
+    out_file=${foo_input1}.log
+   else
+    out_file=$foo_input2
+  fi
+
+  # DEBUG
+  #echo "0000.DEBUG-checking-nprocshared-in-${foo_job_dir}/$foo_input1"
+  #rm $unique_script
+  #exit
+
+
+  parallel_num_shared=$( /usr/bin/grep -i nprocshared ${foo_job_dir}/$foo_input1 | /usr/bin/tr -d ' ' | /usr/bin/cut -c14- | /usr/bin/head -1 )
+  parallel_num_linda=$( /usr/bin/grep -i nproclinda ${foo_job_dir}/$foo_input1 | /usr/bin/tr -d ' ' | /usr/bin/cut -c13- | /usr/bin/head -1 )
+
+  # set the default value
+  if [ $parallel_num_shared ]
+  then
+    parallel_num=$parallel_num_shared
+  elif [ $parallel_num_linda ]
+  then
+
+    echo "0000.ERROR-Linda-parallelization-no-longer-available"
+    rm $unique_script
+    exit
+
+  else
+    parallel_num=1
+  fi
+
+  parallel_num=$( echo $parallel_num | /usr/bin/tr -d ' \t\f\r\n' )
+  if [ "$parallel_num" -ne "$num_cpus" ]
+  then
+    echo "0000.ERROR-requested-cpus-${num_cpus}-doesnt-match-NProcShared-${parallel_num}"
+    rm $unique_script
+    exit
+  fi
+
+  # set a KMP_STACKSIZE
+  system_stack=$( /usr/bin/ulimit -a | /usr/bin/grep stack | /usr/bin/awk '{print $5}' )
+
+  if [ $system_stack == "unlimited" ]
+  then
+    system_stack=259022
+  fi
+
+  # convert to MB
+  system_stack=$((system_stack/1000))
+  kstack=$((system_stack/4))
+
+  if test $kstack -gt 3
+  then
+    kstack2=$((kstack/4))
+  else
+    kstack2=1
+  fi
+
+  kstack=${kstack}"m"
+  kstack2=${kstack2}"m"
+}
+
+
+# default_jobname should always be defined
+default_jobname()
+{
+  def_jobname=${foo_input1}"G16"
+}
+
+
+get_limits()
+{
+  #set_limits_ood cpu_time num_nodes/NA cpus_per_node/NA mem lic/NA file/NA gpu/NA
+  limits=$( /scripts/set_limits_ood $walltime NA $num_cpus $memory NA NA NA )
+
+  check_error=$( echo $limits | /usr/bin/grep -i error | /usr/bin/wc -l )
+  if [ "$check_error" -gt "0" ]
+  then
+    echo "0000.ERROR-setting-limits-$limits"
+    rm $unique_script
+    exit
+  fi
+
+  queue_test=$( echo $queue | /usr/bin/grep gpu | /usr/bin/wc -l )
+  if [ "$queue_test" -gt "0" ]
+  then
+    echo "0000.ERROR-use-a-gaussian_gpu-script-to-submit-jobs-to-the-gpu-queue"
+    rm $unique_script
+    exit
+  fi
+
+  # this should work on all nodes, but I use this line to force it for testing
+  constraints="--constraint=intel"  # a specific cluster
+  #constraints="--constraint=icelake-sp"  # a specific architecture
+  #constraints="--constraint=avx2"  # a specific coprocessor
+}
+
+
+submit_job()
+{
+
+  # DEBUG
+  #echo "  Queue submit command:"
+  #echo "qsub $queue -j oe -N $jobname -a $sttime -r n -M $my_email ${limits}${constraints} $extra_options"
+
+/sysopt/pbs/bin/qsub $queue  -j oe -N $jobname -a $sttime -r n -M $my_email ${limits}${constraints} $extra_options <<END_QSUB | tee job_num.txt
+#!/bin/bash
+#
+
+#  set the workdir variable
+
+export bar_test=\`hostname | grep bar | wc -l\`
+if [ "\$bar_test" -eq 1 ]
+then
+  echo "setting bar scratch directory"
+  export workdir=/scratch-local/${LOGNAME}.\${PBS_JOBNAME}.\${PBS_JOBID}
+fi
+
+export m1_test=\`hostname | grep m1 | wc -l\`
+if [ "\$m1_test" -eq 1 ]
+then
+  export bar_test=1
+  echo "setting bar scratch directory"
+  export workdir=/scratch-local/${LOGNAME}.\${PBS_JOBNAME}.\${PBS_JOBID}
+fi
+
+#
+echo " "
+echo "============================================================"
+echo "=====         Summary of your Gaussian job             ====="
+echo "============================================================"
+echo "  The input file is: $foo_input1"
+echo "  The output file is: " $out_file
+echo "  The time limit is $time HH:MM:SS."
+echo "  The target directory is: $foo_job_dir"
+echo "  The OOD template directory is: $pwddir"
+echo "  The working directory is: " \$workdir
+echo "  The memory limit is: $memory"
+echo "  The number of CPUs is: " $num_cpus
+echo "  The job will start running after: $sttime"
+echo "  Job Name: $jobname"
+#echo "  Virtual queue: $queue"
+echo "  Queue: $queue"
+echo "  Constraints: $constraints"
+export FIRST_NODE=\`cat \$PBS_NODEFILE | head -1\`
+export NUM_MASTER_NODE=\`cat \$PBS_NODEFILE | grep \$FIRST_NODE | wc -w\`
+echo "  Using " \$NUM_MASTER_NODE " cores on master node " \$FIRST_NODE
+echo "  Node list: " \`cat \$PBS_NODEFILE\`
+export NODELIST=\`cat \$PBS_NODEFILE | wc -w\`
+echo "  Cores: " \$NODELIST
+echo "  Command typed:"
+echo "$0 $1 $2 $3 $4 $5 $6 <STDIN"
+echo "  User provided input options" 
+/usr/bin/grep foo_ ${pwddir}/$unique_script | /usr/bin/grep -v ^# 
+echo "  Queue submit command:"
+echo "qsub $queue -j oe -N $jobname -a $sttime -r n -M $my_email ${limits}${constraints} $extra_options"
+echo " "
+#
+#
+# Execute the program
+#
+
+if [ -d \$workdir ]
+then
+  echo "Directory \$workdir already exists"
+else
+  echo "Making directory \$workdir"
+  mkdir \$workdir
+fi
+
+cd \$workdir
+
+# WARNING : If you uncomment this, log the date, reason
+# and the name of the user you are helping.
+#touch \$workdir/.NOPBSERASE
+
+# load modules
+source /apps/profiles/modules_bar.sh.dyn
+module purge
+
+# prevent core dumps
+ulimit -c 0
+
+# set configuration
+if [ "\$bar_test" -eq 1 ]
+then
+
+  # we have reports of some jobs failing with avx512
+  #export avx512_check=\`cat /proc/cpuinfo | grep avx512 | wc -l\`
+  export avx2_check=\`cat /proc/cpuinfo | grep avx2 | wc -l\`
+  export avx_check=\`cat /proc/cpuinfo | grep avx | wc -l\`
+
+  module load gaussian/g16b01_avx512
+
+fi
+
+export GAUSS_SCRDIR=\$workdir
+export TMPDIR=\$workdir
+echo "g16root = "\$g16root
+#echo "This may give some harmless errors saying - Badly formed number."
+#source \$g16root/g16/bsd/g16.login
+
+# set openmp configuration
+#export my_node=\`uname -n | grep bar.foo.edu | wc -l\`
+#if [ "\${my_node}" -gt 0 ]
+#then
+#  export KMP_STACKSIZE=$kstack2
+#else
+#  export KMP_STACKSIZE=$kstack
+#fi
+#
+#echo "KMP_STACKSIZE set to "\$KMP_STACKSIZE
+
+if [ -d ${foo_job_dir} ]
+then
+
+  if [ -f ${foo_job_dir}/$foo_input1 ]
+  then
+    cp ${foo_job_dir}/$foo_input1 \$workdir
+  else
+    echo "Cant find file ${foo_job_dir}/$foo_input1"
+  fi
+
+  if [ -f ${foo_job_dir}/$foo_input1.chk ]
+  then
+    cp ${foo_job_dir}/$foo_input1.chk \$workdir
+  fi
+
+else
+  echo "Cant find directory ${foo_job_dir} for input file."
+fi
+
+# DBG - for swami training
+#echo "gaussian" > /scratch-local/\${PBS_JOBID}.swami
+#echo ${foo_job_dir}/$foo_input1 >> /scratch-local/\${PBS_JOBID}.swami
+#echo ${foo_job_dir}/${out_file} >> /scratch-local/\${PBS_JOBID}.swami
+
+# run gaussian
+
+date
+\$g16root/g16/g16 < $foo_input1 > ${foo_job_dir}/$out_file
+date
+
+sync
+sleep 60
+
+#/bin/df
+
+# return files
+echo "copying and removing files"
+rm \*.rwf
+rm *.rwf
+rm ${pwddir}/$unique_script
+
+if [ -d ${foo_job_dir} ]
+then
+
+  if [ -f fort.7 ]
+  then
+    mv fort.7 $foo_input1.punch
+  fi
+
+  /scripts/cp_wild \$workdir ${foo_job_dir}
+  #cp *.FChk ${foo_job_dir}/$foo_input1.FChk
+  #cp -f *.chk ${foo_job_dir}
+  #cp *.cube ${foo_job_dir}
+  #cp *.off ${foo_job_dir}
+
+  cd ${foo_job_dir}
+  rm \$workdir/.NOPBSERASE
+  echo "removing \$workdir 1"
+  rm -r \$workdir
+
+else
+  # make sure it isn't deleted in epilogue
+  #   Only executed if output directory not found
+  touch \$workdir/.NOPBSERASE
+
+  echo "Unable to find directory ${foo_job_dir}"
+  echo "Promptly remove files from \$workdir"
+fi
+
+# cleanup temporary directory
+cd ${foo_job_dir}
+# check if they cleaned up after themselves
+if [ -d \$workdir ]
+then
+  if [ -f \$workdir/.NOPBSERASE ]
+  then
+    echo "ERROR: file \$workdir/.NOPBSERASE found"
+  else
+    echo "removing \$workdir 2"
+    rm -r \$workdir
+  fi
+fi
+
+sync
+sleep 30
+
+if [ -f /metrics/jobs/\${PBS_JOBID}.txt ]
+then
+  rm /metrics/jobs/\${PBS_JOBID}.txt
+fi
+
+sleep 5
+
+job_num=\$( /usr/bin/echo \${PBS_JOBID} | /usr/bin/cut -f 1 -d '.' )
+#echo "job_num=\${job_num}"
+#echo "PBS_JOBID=\${PBS_JOBID}"
+if [ -f /metrics/jobs/\${job_num}.txt ]
+then
+  #echo "deleting /metrics/jobs/\${job_num}.txt"
+  rm /metrics/jobs/\${job_num}.txt
+fi
+
+month=\$( /usr/bin/date +%m )
+year=\$( /usr/bin/date +%Y )
+echo "rungaussian_avx512" >/metrics/ood_job_composer/\${year}_\${month}_\${job_num}.txt
+
+exit 0
+END_QSUB
+
+}
+

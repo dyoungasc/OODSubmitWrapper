@@ -1,0 +1,211 @@
+#
+# This file is sourced by qsub_wrapper_ood
+# It is in bash format
+#
+
+# qquery_ood_type options NONE SINGLE GPU
+qquery_ood_type=GPU
+
+check_inputs()
+{
+  foo_input1=$( /usr/bin/grep foo_input1 $unique_script | /usr/bin/grep -v ^# | /usr/bin/cut -f 2 -d '=' )
+  check_input1=$( echo $foo_input1 | /usr/bin/wc -c )
+  if [ "$check_input1" -lt "2" ]
+  then
+    echo "0000.ERROR-foo_input1-not-in-script"
+    rm $unique_script
+    exit
+  fi
+
+  foo_num_gpus=$( /usr/bin/grep foo_num_gpus $unique_script | /usr/bin/grep -v ^# | /usr/bin/cut -f 2 -d '=' )
+  # check if it is an integer
+  if [ "$foo_num_gpus" -eq "$foo_num_gpus" ] 2>/dev/null
+  then
+    int_found=1
+  else
+    foo_num_gpus=1
+    echo "WARNING: foo_num_gpus not set, defaulting to 1." >>${unique_script}.warning
+  fi
+
+  foo_gpu=$( /usr/bin/grep foo_gpu $unique_script | /usr/bin/grep -v ^# | /usr/bin/cut -f 2 -d '=' )
+  check_foo_gpu=$( echo $foo_gpu | /usr/bin/wc -c )
+
+  if [ "$gpu_pref" == "PROMPT" ]
+  then
+
+    if [ "$check_foo_gpu" -lt "2" ]
+    then
+      foo_gpu="hopper"
+      echo "WARNING: foo_gpu not set, defaulting to hopper." >>${unique_script}.warning
+    fi
+
+  else
+    foo_gpu=$gpu_pref
+    echo "WARNING: Using gpu_pref=$gpu_pref from your .foo_queue file" >>${unique_script}.warning
+  fi
+
+  check_foo_gpu_valid=$( echo $foo_gpu | /usr/bin/grep "ampere\|hopper\|any" | /usr/bin/wc -c )
+  if [ "$check_foo_gpu_valid" -lt "2" ]
+  then
+    echo "0000.ERROR-invalid_gpu-type-$foo_gpu"
+    rm $unique_script
+    exit
+  fi
+
+  if [ "$foo_gpu" == "any" ]
+  then
+    foo_gpu="tgpus"
+  fi
+}
+
+
+# default_jobname should always be defined
+default_jobname()
+{
+  def_jobname=${foo_input1}"AMBER"
+}
+
+
+get_limits()
+{
+  #set_limits_ood cpu_time num_nodes/NA cpus_per_node/NA mem lic/NA file/NA gpu/NA
+  limits=$( /scripts/set_limits_ood $walltime NA $num_cpus $memory ampere NA 1 )
+
+  check_error=$( echo $limits | /usr/bin/grep -i error | /usr/bin/wc -l )
+  if [ "$check_error" -gt "0" ]
+  then
+    echo "0000.ERROR-setting-limits-$limits"
+    rm $unique_script
+    exit
+  fi
+
+  queue_test=$( echo $queue | /usr/bin/grep "gpu\|class\|sysadmin" | /usr/bin/wc -l )
+  if [ "$queue_test" -eq "0" ]
+  then
+    echo "0000.ERROR-${queue}-is-not-a-gpu-queue"
+    rm $unique_script
+    exit
+  fi
+
+  #constraints="--constraint=bar002"  # a specific node
+  #constraints="--constraint=x86-64"  # a specific cluster
+  #constraints="--constraint=icelake"  # a specific architecture
+  #constraints="--constraint=ampere"  # a specific coprocessor
+}
+
+
+submit_job()
+{
+
+  # DEBUG
+  #echo "  Queue submit command:"
+  #echo "qsub $queue -j oe -N $jobname -a $sttime -r n -M $my_email ${limits}${constraints} $extra_options"
+
+/sysopt/pbs/bin/qsub $queue -j oe -N $jobname -a $sttime -r n -M $my_email ${limits}${constraints} $extra_options <<END_QSUB | tee job_num.txt
+#!/bin/bash
+#
+#echo "PBS_JOBID="\$PBS_JOBID
+
+#  set the workdir variable
+
+export bar_test=\`hostname | grep bar | wc -l\`
+if [ "\$bar_test" == "1" ]
+then
+  echo "setting bar scratch directory"
+  export workdir=/scratch-local/${LOGNAME}.\${PBS_JOBNAME}.\${PBS_JOBID}
+fi
+
+#
+echo " "
+echo "============================================================"
+echo "=====         Summary of your gpu job                  ====="
+echo "============================================================"
+echo "  The script file is: $foo_input1"
+echo "  The time limit is $time HH:MM:SS."
+echo "  The target directory is: $foo_job_dir"
+echo "  The OOD template directory is: $pwddir"
+echo "  The working directory is: " \$workdir
+echo "  The memory limit is: $memory"
+echo "  The job will start running after: $sttime"
+echo "  Job Name: $jobname"
+#echo "  Virtual queue: $queue"
+echo "  Queue: $queue"
+echo "  Constraints: $constraints"
+export FIRST_NODE=\`cat \$PBS_NODEFILE | head -1\`
+export NUM_MASTER_NODE=\`cat \$PBS_NODEFILE | grep \$FIRST_NODE | wc -w\`
+echo "  Using " \$NUM_MASTER_NODE " cores on master node " \$FIRST_NODE
+echo "  Node list: " \`cat \$PBS_NODEFILE\`
+export NODELIST=\`cat \$PBS_NODEFILE | wc -w\`
+echo "  Cores: " \$NODELIST
+echo "  Command typed:"
+echo "$0 $1 $2 $3 $4 $5 $6"
+echo "  User provided input options"
+/usr/bin/grep foo_ ${pwddir}/$unique_script | /usr/bin/grep -v ^#
+echo "  Queue submit command:"
+echo "qsub $queue -j oe -N $jobname -a $sttime -r n -M $my_email ${limits}${constraints} $extra_options"
+
+# call nvidia-smi BEFORE loading modules
+nvidia-smi
+
+source /apps/profiles/modules_bar.sh.dyn
+module purge
+module load amber/22_tools22_gpu
+
+if [ -d \$workdir ]
+then
+  echo "Directory \$workdir already exists"
+else
+  mkdir \$workdir
+fi
+
+#
+# Execute the program
+#
+export TMPDIR=\$workdir
+export TEMPDIR=\$workdir
+
+cd $foo_job_dir
+
+./$foo_input1
+
+
+# cleanup temporary directory
+cd $foo_job_dir
+# check if they cleaned up after themselves
+if [ -d \$workdir ]
+then
+  if [ -f \$workdir/.NOPBSERASE ]
+  then
+    echo "ERROR: file \$workdir/.NOPBSERASE found"
+  else
+    rm -r \$workdir
+  fi
+fi
+
+sleep 3
+
+if [ -f /metrics/jobs/\${PBS_JOBID}.txt ]
+then
+  rm /metrics/jobs/\${PBS_JOBID}.txt
+fi
+
+job_num=\$( /usr/bin/echo \${PBS_JOBID} | /usr/bin/cut -f 1 -d '.' )
+#echo "job_num=\${job_num}"
+#echo "PBS_JOBID=\${PBS_JOBID}"
+if [ -f /metrics/jobs/\${job_num}.txt ]
+then
+  #echo "deleting /metrics/jobs/\${job_num}.txt"
+  rm /metrics/jobs/\${job_num}.txt
+fi
+
+rm ${pwddir}/$unique_script
+
+month=\$( /usr/bin/date +%m )
+year=\$( /usr/bin/date +%Y )
+echo "runamber22_tools22_gpu" >/metrics/ood_job_composer/\${year}_\${month}_\${job_num}.txt
+
+exit 0
+END_QSUB
+  
+}
+

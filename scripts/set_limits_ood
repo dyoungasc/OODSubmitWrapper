@@ -1,0 +1,750 @@
+#!/bin/bash
+#
+#  script to set value of $limits in queue scripts
+#
+#
+# This software is the intellectual property of CSRA (formerly CSC) or any company that may obtain the rights from CSRA.  
+# The Alabama Supercomputer Authority has rights to continue using this software, but not to distribute it, 
+# even if a different professional services contractor is contracted.  Subsequent contracting organizations may use and edit
+# this software on behalf of the Alabama Supercomputer Authority, but may not distribute this or any modified version of it
+# to their other customers.
+
+#echo "running set_limits_ood"
+#exit
+
+if [ "$#" -ne 7 ]
+then
+  echo "0000.ERROR-Usage:-set_limits_ood-wall_time-num_nodes/NA-cpus_per_node/NA-memory-license/NA-file/NA-gpus_per_node"
+  exit
+fi
+
+wall_time=$1
+num_nodes=$2
+cpus_per_node=$3
+memory=$4
+license=$5
+file=$6
+gpus_per_node=$7
+
+if [ $gpus_per_node ]
+then
+  junk=0
+else
+  gpus_per_node=0
+fi
+
+if [ "$gpus_per_node" == "NA" ]
+then
+  gpus_per_node=0
+fi
+
+# DEBUG LINE
+#echo "cpus_per_node=$3"
+
+hours_per_cpu=`echo $wall_time | cut -f 1 -d ':'`
+
+if [ $num_nodes == "NA" ]
+then
+  total_cpus=$cpus_per_node
+elif [ $cpus_per_node == "NA" ]
+then
+  total_cpus=$num_nodes
+else
+  total_cpus=$((num_nodes*cpus_per_node))
+fi
+
+# fix upper case memory setting
+#echo "memory1 $memory"
+memory=`echo $memory | tr A-Z a-z`
+
+#echo "memory2 $memory"
+
+# convert memory to mb
+tb_test=`echo $memory | grep tb | wc -l`
+#echo "tb_test $tb_test"
+if [ "$tb_test" -gt "0" ]
+then
+  mem_temp=`echo $memory | tr -d 't' | tr -d 'b'`
+  mem_mb=$(( $mem_temp * 1000000 ))
+fi
+
+gb_test=`echo $memory | grep gb | wc -l`
+#echo "gb_test $gb_test"
+if [ "$gb_test" -gt "0" ]
+then
+  mem_temp=`echo $memory | tr -d 'g' | tr -d 'b'`
+  mem_mb=$(( $mem_temp * 1000 ))
+fi
+
+mb_test=`echo $memory | grep mb | wc -l`
+#echo "mb_test $mb_test"
+if [ "$mb_test" -gt "0" ]
+then
+  mem_mb=`echo $memory | tr -d 'm' | tr -d 'b'`
+fi
+
+# do the math
+#echo "mem_mb $mem_mb"
+memory_per_core=$(( $mem_mb / $total_cpus ))
+
+# see if it is below the minumum
+if [ "$memory_per_core" -lt "30" ]
+then
+  memory_per_core=30
+fi
+
+if [ "$mem_mb" -lt "30" ]
+then
+  mem_mb=30
+fi
+
+
+# save data for others
+#echo "set_limits_ood making qfile3"
+echo "$num_nodes $cpus_per_node $mem_mb $gpus_per_node"  > qfile3
+
+# memory_per_core should have units, but bug in slurm 20.11 prevents it
+memory_per_core=$( echo "${memory_per_core}mb" )
+
+
+#  check_gpu_memory uses $mem_mb and $license
+check_gpu_memory()
+{
+  if [ $num_nodes == "NA" ]
+  then
+    if [ "$gpus_per_node" -gt "2" ]
+    then
+      echo "0000.ERROR-Maximum-GPUs-per-job-is-2"
+      exit
+    fi
+  elif [ $gpus_per_node == "NA" ]
+  then
+    if [ "$num_nodes" -gt "2" ]
+    then
+      echo "0000.ERROR-Maximum-GPUs-per-job-is-2"
+      exit
+    fi
+  fi
+
+  if [ $license == "ampere" ] && [ "$mem_mb" -gt "1000000" ]
+  then
+    echo "0000.ERROR-set_limits_ood-Ampere-nodes-have-less-than-1-TB-memory"
+    exit
+  fi
+
+  if [ $license == "ampere80" ] && [ "$mem_mb" -gt "1000000" ]
+  then
+    echo "0000.ERROR-set_limits_ood-Ampere-nodes-have-less-than-1-TB-memory"
+    exit
+  fi
+
+  if [ $license == "ampere40" ] && [ "$mem_mb" -gt "1000000" ]
+  then
+    echo "0000.ERROR-set_limits_ood-Ampere-nodes-have-less-than-1-TB-memory"
+    exit
+  fi
+
+  if [ $license == "hopper" ] && [ "$mem_mb" -gt "512000" ]
+  then
+    echo "0000.ERROR-set_limits_ood-Hopper-nodes-have-less-than-512-GB-memory"
+    exit
+  fi
+
+  if [ $license == "hopper80" ] && [ "$mem_mb" -gt "512000" ]
+  then
+    echo "0000.ERROR-set_limits_ood-Hopper-nodes-have-less-than-512-GB-memory"
+    exit
+  fi
+
+  if [ $license == "hopper94" ] && [ "$mem_mb" -gt "512000" ]
+  then
+    echo "0000.ERROR-set_limits_ood-Hopper-nodes-have-less-than-512-GB-memory"
+    exit
+  fi
+
+  if [ $license == "tgpus" ] && [ "$mem_mb" -gt "512000" ]
+  then
+    echo "0000.ERROR-set_limits_ood-GPU-nodes-have-less-than-512-GB-memory"
+    exit
+  fi
+
+  if [ $license == "nvcc13" ] && [ "$mem_mb" -gt "512000" ]
+  then
+    echo "0000.ERROR-set_limits_ood-GPU-nodes-have-less-than-512-GB-memory"
+    exit
+  fi
+
+  if [ $license == "nvcc20" ] && [ "$mem_mb" -gt "512000" ]
+  then
+    echo "0000.ERROR-set_limits_ood-GPU-nodes-have-less-than-512-GB-memory"
+    exit
+  fi
+
+  if [ $license == "nvcc35" ] && [ "$mem_mb" -gt "512000" ]
+  then
+    echo "0000.ERROR-set_limits_ood-GPU-nodes-have-less-than-512-GB-memory"
+    exit
+  fi
+
+  if [ $license == "nvcc60" ] && [ "$mem_mb" -gt "512000" ]
+  then
+    echo "0000.ERROR-set_limits_ood-GPU-nodes-have-less-than-512-GB-memory"
+    exit
+  fi
+
+  if [ $license == "nvcc70" ] && [ "$mem_mb" -gt "512000" ]
+  then
+    echo "0000.ERROR-set_limits_ood-GPU-nodes-have-less-than-512-GB-memory"
+    exit
+  fi
+
+  if [ $license == "nvcc80" ] && [ "$mem_mb" -gt "1000000" ]
+  then
+    echo "0000.ERROR-set_limits_ood-GPU-nodes-have-less-than-1-TB-memory"
+    exit
+  fi
+
+  if [ $license == "nvcc90" ] && [ "$mem_mb" -gt "512000" ]
+  then
+    echo "0000.ERROR-set_limits_ood-GPU-nodes-have-less-than-512-GB-memory"
+    exit
+  fi
+}
+
+
+
+# NOTES ON MOAB
+# -l nodes=3          // 3 CPUs same or diff node
+# -l nodes=1:ppn=3    // 3 CPUS on one node
+# -l nodes=3:ppn=3    // 9 CPUS with at least 3 per node
+# OBSOLETE -l nodes=1+1+1      // 3 nodes each with exactly 1 CPU OBSOLETE
+# -l nodes=3,tpn=1    // 3 nodes each with exactly 1 CPU
+
+# NOTES ON SLURM
+# -n 3          // 3 CPUs same or diff node
+# -N 1-1 -n 3       // 3 CPUS on one node
+# -N 1 -n 1     // 1 CPU on one node
+# -N 3 -n 3    // 9 CPUS with exactly 3 per node
+
+#*********************** LOAD PREFERENCES ****************
+# set defaults
+queue_email_pref="DEFAULT"
+
+# Read queue preferences if available.
+if [ -f $HOME/.foo_queue ]
+then
+  # source preferences file
+  source $HOME/.foo_queue
+fi
+
+
+# The queue_email_pref in .foo_queue is in PBS syntax
+# The following validates and converts to SLURM syntax
+#valid_pref=FALSE
+#if [ "$queue_email_pref" == "DEFAULT" ]
+#then
+#  valid_pref=TRUE
+#elif [ "$queue_email_pref" == "n" ]
+#then
+#  queue_email_pref="NONE"
+#  valid_pref=TRUE
+#elif [ "$queue_email_pref" == "l" ]
+#then
+#  queue_email_pref="ALL"
+#  valid_pref=TRUE
+#else
+#
+#  first=1
+#  valid_pref=TRUE
+#  flags=`echo $queue_email_pref | sed 's/./& /g'`
+#  for flag in $flags 
+#  do
+#
+#    if [ "$flag" == "a" ] && [ "$first" == "1" ]
+#    then
+#      queue_email_pref="FAIL"
+#      first=0
+#    elif [ "$flag" == "a" ] && [ "$first" == "0" ]
+#    then
+#      queue_email_pref="${queue_email_pref},FAIL"
+#    elif [ "$flag" == "b" ] && [ "$first" == "1" ]
+#    then
+#      queue_email_pref="BEGIN"
+#      first=0
+#    elif [ "$flag" == "b" ] && [ "$first" == "0" ]
+#    then
+#      queue_email_pref="${queue_email_pref},BEGIN"
+#    elif [ "$flag" == "e" ] && [ "$first" == "1" ]
+#    then
+#      queue_email_pref="END"
+#      first=0
+#    elif [ "$flag" == "e" ] && [ "$first" == "0" ]
+#    then
+#      queue_email_pref="${queue_email_pref},END"
+#    elif [ "$flag" == "t" ] && [ "$first" == "1" ]
+#    then
+#      queue_email_pref="TIME_LIMIT"
+#      first=0
+#    elif [ "$flag" == "t" ] && [ "$first" == "0" ]
+#    then
+#      queue_email_pref="${queue_email_pref},TIME_LIMIT"
+#    elif [ "$flag" == "8" ] && [ "$first" == "1" ]
+#    then
+#      queue_email_pref="TIME_LIMIT_80"
+#      first=0
+#    elif [ "$flag" == "8" ] && [ "$first" == "0" ]
+#    then
+#      queue_email_pref="${queue_email_pref},TIME_LIMIT_80"
+#    elif [ "$flag" == "9" ] && [ "$first" == "1" ]
+#    then
+#      queue_email_pref="TIME_LIMIT_90"
+#      first=0
+#    elif [ "$flag" == "9" ] && [ "$first" == "0" ]
+#    then
+#      queue_email_pref="${queue_email_pref},TIME_LIMIT_90"
+#    elif [ "$flag" == "f" ] && [ "$first" == "1" ]
+#    then
+#      queue_email_pref="FAIL"
+#      first=0
+#    elif [ "$flag" == "f" ] && [ "$first" == "0" ]
+#    then
+#      queue_email_pref="${queue_email_pref},FAIL"
+#    elif [ "$flag" == "r" ] && [ "$first" == "1" ]
+#    then
+#      queue_email_pref="REQUEUE"
+#      first=0
+#    elif [ "$flag" == "r" ] && [ "$first" == "0" ]
+#    then
+#      queue_email_pref="${queue_email_pref},REQUEUE"
+#    elif [ "$flag" == "s" ] && [ "$first" == "1" ]
+#    then
+#      queue_email_pref="STAGE_OUT"
+#      first=0
+#    elif [ "$flag" == "s" ] && [ "$first" == "0" ]
+#    then
+#      queue_email_pref="${queue_email_pref},STAGE_OUT"
+#    elif [ "$flag" == "5" ] && [ "$first" == "1" ]
+#    then
+#      queue_email_pref="TIME_LIMIT_50"
+#      first=0
+#    elif [ "$flag" == "5" ] && [ "$first" == "0" ]
+#    then
+#      queue_email_pref="${queue_email_pref},TIME_LIMIT_50"
+#    else
+#      valid_pref=FALSE
+#    fi
+#    
+#  done
+#
+#fi
+#
+#if [ "$valid_pref" == "FALSE" ]
+#then
+#  queue_email_pref="DEFAULT"
+#  # send the message to stderr
+#  echo "WARNING:  The queue_email_pref setting in your .foo_queue file is invalid." >&2
+#  echo "          Using the default behavior." >&2
+#fi
+
+# if running PBS, need to modify some SLURM email prefs that don't translate
+queue_email_pref=$( echo $queue_email_pref | tr 't' 'a' | tr 'f' 'a' )
+queue_email_pref=$( echo $queue_email_pref | tr -d '5' | tr -d '8' | tr -d '9' | tr -d 'r' )
+queue_email_pref=$( echo $queue_email_pref | sed "s/l/abe/g" )
+
+
+# Set for shared memory, distributed or other
+
+if [ $num_nodes == "NA" ]
+then
+
+  # error trap
+  if [ $cpus_per_node == "NA" ]
+  then
+    echo "0000.ERROR-set_limits_ood-nodes-and-cpus-cant-both-be-NA"
+    exit
+  fi
+
+  # single processor
+  if [ $cpus_per_node == "1" ]
+  then
+
+    # single processor
+    if [ $license == "hopper" ] || [ $license == "ampere" ]
+    then
+
+      # CPUs on one GPU node
+      # ADD ANY GPU
+      # nvcc13 nvcc20 nvcc35 are constraints
+      # PBS syntax
+      limits="-l walltime=$wall_time -l select=1:gpuname=$license:ngpus=$gpus_per_node:ncpus=1:mpiprocs=1:mem=${mem_mb}mb "
+
+      check_gpu_memory
+
+    elif [ $license == "ampere80" ] || [ $license == "ampere40" ]
+    then
+
+      # CPUs on one GPU node
+      # ADD ANY GPU
+      # nvcc13 nvcc20 nvcc35 are constraints
+      # PBS syntax
+      limits="-l walltime=$wall_time -l select=1:gpuname=ampere:gputype=$license:ngpus=$gpus_per_node:ncpus=1:mpiprocs=1:mem=${mem_mb}mb "
+
+      check_gpu_memory
+
+    elif [ $license == "hopper80" ] || [ $license == "hopper94" ]
+    then
+
+      # CPUs on one GPU node
+      # ADD ANY GPU
+      # nvcc13 nvcc20 nvcc35 are constraints
+      # PBS syntax
+      limits="-l walltime=$wall_time -l select=1:gpuname=hopper:gputype=$license:ngpus=$gpus_per_node:ncpus=1:mpiprocs=1:mem=${mem_mb}mb "
+
+      check_gpu_memory
+
+    elif [ $license == "tgpus" ]
+    then
+      # SLURM syntax
+      #limits="-t $wall_time --gres=gpu:1 -N 1-1 -n 1 --mem-per-cpu=$memory_per_core "
+      # PBS syntax
+      limits="-l walltime=$wall_time -l select=1:ngpus=$gpus_per_node:ncpus=1:mpiprocs=1:mem=${mem_mb}mb "
+      check_gpu_memory
+
+    else
+
+      # CPUs on one node
+      # SLURM syntax
+      #limits="-t $wall_time -N 1-1 -n 1 --mem-per-cpu=$memory_per_core "
+      # PBS syntax works with or without vnodes, cgroup, placement set
+      limits="-l walltime=$wall_time -l select=ncpus=1:mem=${mem_mb}mb "
+
+    fi
+
+  else   
+
+    # shared memory parallel
+    if [ $license == "hopper" ] || [ $license == "ampere" ]
+    then
+
+      # CPUs on one GPU node
+      # ADD ANY GPU
+      # nvcc13 nvcc20 nvcc35 are constraints
+      # PBS syntax
+      #limits="-l walltime=$wall_time -gres=gpu:$license:$gpus_per_node -l select=ncpus=$cpus_per_node -l select=mem=${mem_mb}mb "
+      limits="-l walltime=$wall_time -l select=1:gpuname=$license:ngpus=$gpus_per_node:ncpus=$cpus_per_node:mpiprocs=$cpus_per_node:mem=${mem_mb}mb "
+
+      check_gpu_memory
+
+    elif [ $license == "ampere80" ] || [ $license == "ampere40" ]
+    then
+
+      # CPUs on one GPU node
+      # ADD ANY GPU
+      # nvcc13 nvcc20 nvcc35 are constraints
+      # PBS syntax
+      #limits="-l walltime=$wall_time -gres=gpu:$license:$gpus_per_node -l select=ncpus=$cpus_per_node -l select=mem=${mem_mb}mb "
+      limits="-l walltime=$wall_time -l select=1:gpuname=ampere:gputype=$license:ngpus=$gpus_per_node:ncpus=$cpus_per_node:mpiprocs=$cpus_per_node:mem=${mem_mb}mb "
+
+      check_gpu_memory
+
+    elif [ $license == "hopper80" ] || [ $license == "hopper94" ]
+    then
+
+      # CPUs on one GPU node
+      # ADD ANY GPU
+      # nvcc13 nvcc20 nvcc35 are constraints
+      # PBS syntax
+      #limits="-l walltime=$wall_time -gres=gpu:$license:$gpus_per_node -l select=ncpus=$cpus_per_node -l select=mem=${mem_mb}mb "
+      limits="-l walltime=$wall_time -l select=1:gpuname=hopper:gputype=$license:ngpus=$gpus_per_node:ncpus=$cpus_per_node:mpiprocs=$cpus_per_node:mem=${mem_mb}mb "
+
+      check_gpu_memory
+
+    elif [ $license == "tgpus" ]
+    then
+      # SLURM syntax
+      #limits="-t $wall_time --gres=gpu:$gpus_per_node -N 1-1 -n $cpus_per_node --mem-per-cpu=$memory_per_core "
+      # PBS syntax
+      #limits="-l walltime=$wall_time --gres=gpu:$gpus_per_node -l select=ncpus=$cpus_per_node:mem=${mem_mb}mb "
+      limits="-l walltime=$wall_time -l select=1:ngpus=$gpus_per_node:ncpus=$cpus_per_node:mpiprocs=$cpus_per_node:mem=${mem_mb}mb "
+      check_gpu_memory
+
+    else
+
+      # CPUs on one node
+      # SLURM syntax
+      #limits="-t $wall_time -N 1-1 -n $cpus_per_node --mem-per-cpu=$memory_per_core "
+      # PBS syntax
+      # use select with vnodes, placement sets 
+      limits="-l walltime=$wall_time -l select=ncpus=$cpus_per_node:mem=${mem_mb}mb "
+      limits="-l walltime=$wall_time -l select=ncpus=$cpus_per_node:mpiprocs=$cpus_per_node:mem=${mem_mb}mb "
+
+    fi
+
+  fi  
+
+else
+
+  if [ $cpus_per_node == "NA" ]
+  then
+    # distributed memory ( can run multiple or single node )
+
+    if [ $license == "hopper" ] || [ $license == "ampere" ]
+    then
+
+      # SLURM syntax
+      #limits="-t $wall_time -n $num_nodes --gres=gpu:$license:$gpus_per_node --mem-per-cpu=$memory_per_core "
+      # PBS syntax
+      limits="-l walltime=$wall_time -l select=1:gpuname=$license:ngpus=$gpus_per_node:ncpus=$num_nodes:mpiprocs=$num_nodes:mem=${mem_mb}mb "
+
+      check_gpu_memory
+
+    elif [ $license == "ampere80" ] || [ $license == "ampere40" ]
+    then
+
+      # SLURM syntax
+      #limits="-t $wall_time -n $num_nodes --gres=gpu:$license:$gpus_per_node --mem-per-cpu=$memory_per_core "
+      # PBS syntax
+      limits="-l walltime=$wall_time -l select=1:gpuname=ampere:gputype=$license:ngpus=$gpus_per_node:ncpus=$num_nodes:mpiprocs=$num_nodes:mem=${mem_mb}mb "
+
+      check_gpu_memory
+
+    elif [ $license == "hopper80" ] || [ $license == "hopper94" ]
+    then
+
+      # SLURM syntax
+      #limits="-t $wall_time -n $num_nodes --gres=gpu:$license:$gpus_per_node --mem-per-cpu=$memory_per_core "
+      # PBS syntax
+      limits="-l walltime=$wall_time -l select=1:gpuname=hopper:gputype=$license:ngpus=$gpus_per_node:ncpus=$num_nodes:mpiprocs=$num_nodes:mem=${mem_mb}mb "
+
+      check_gpu_memory
+
+    elif [ $license == "tgpus" ]
+    then
+      # SLURM syntax
+      #limits="-t $wall_time -n $num_nodes --gres=gpu:$gpus_per_node --mem-per-cpu=$memory_per_core "
+      # PBS syntax
+      limits="-l walltime=$wall_time -l select=1:ngpus=$gpus_per_node:ncpus=$num_nodes:mpiprocs=$num_nodes:mem=${mem_mb}mb "
+      check_gpu_memory
+
+    else
+
+      # SLURM syntax
+      #limits="-t $wall_time -n $num_nodes --mem-per-cpu=$memory_per_core "
+      # PBS syntax
+      # with placement sets off -l ncpus=$num_nodes -l nodes=2 worked
+      # memory_per_core has mb appended
+      # works with vnode, cgroup, but placement sets off
+      #limits="-l walltime=$wall_time -l select=$num_nodes:mem=${memory_per_core} -l place=free "
+      # select=4:mpiprocs=4 gives 4 nodes with 4 cores each = 16 cores
+      #limits="-l walltime=$wall_time -l select=$num_nodes:mpiprocs=$num_nodes:mem=${memory_per_core} -l place=free "
+      # select=2:ncpus=2:mpiprocs=2 gives 4 cores
+      #limits="-l walltime=$wall_time -l select=$num_nodes:ncpus=$num_nodes:mpiprocs=$num_nodes:mem=${memory_per_core} -l place=free "
+      #limits="-l walltime=$wall_time -l select=$num_nodes:mpiprocs=1:mem=${memory_per_core} -l place=free"
+      limits="-l walltime=$wall_time -l select=$num_nodes:mpiprocs=1:mem=${memory_per_core} "
+
+    fi
+
+  else  # more than one CPU on more than one node
+
+    # -l nodes=3,tpn=1    // 3 nodes each with exactly 1 CPU
+    # an alternative option
+    #  qsub -l nodes=2:ppn=1 x=nmatchpolicy:exactnode
+
+    if [ $license == "hopper" ] || [ $license == "ampere" ]
+    then
+
+      # SLURM syntax
+      #limits="-t $wall_time -N $num_nodes-$num_nodes --gres=gpu:$license:$gpus_per_node -n $cpus_per_node --mem-per-cpu=$memory_per_core "
+      # PBS syntax
+      limits="-l walltime=$wall_time -l select=1:gpuname=$license:ngpus=$gpus_per_node:nodes=${num_nodes}:mpiprocs=$num_nodes:tpn=$cpus_per_node:mem=${mem_mb}mb "
+
+      check_gpu_memory
+
+    elif [ $license == "ampere80" ] || [ $license == "ampere40" ]
+    then
+
+      # SLURM syntax
+      #limits="-t $wall_time -N $num_nodes-$num_nodes --gres=gpu:$license:$gpus_per_node -n $cpus_per_node --mem-per-cpu=$memory_per_core "
+      # PBS syntax
+      limits="-l walltime=$wall_time -l select=1:gpuname=ampere:gputype=$license:ngpus=$gpus_per_node:nodes=${num_nodes}:mpiprocs=$num_nodes:tpn=$cpus_per_node:mem=${mem_mb}mb "
+
+      check_gpu_memory
+
+    elif [ $license == "hopper80" ] || [ $license == "hopper94" ]
+    then
+
+      # SLURM syntax
+      #limits="-t $wall_time -N $num_nodes-$num_nodes --gres=gpu:$license:$gpus_per_node -n $cpus_per_node --mem-per-cpu=$memory_per_core "
+      # PBS syntax
+      limits="-l walltime=$wall_time -l select=1:gpuname=hopper:gputype=$license:ngpus=$gpus_per_node:nodes=${num_nodes}:mpiprocs=$num_nodes:tpn=$cpus_per_node:mem=${mem_mb}mb "
+
+      check_gpu_memory
+
+    elif [ $license == "tgpus" ]
+    then
+      # SLURM syntax
+      #limits="-t $wall_time -N $num_nodes-$num_nodes --gres=gpu:$gpus_per_node -n $cpus_per_node --mem-per-cpu=$memory_per_core "
+      # PBS syntax
+      limits="-l walltime=$wall_time -l select=1:ngpus=$gpus_per_node:nodes=${num_nodes}:mpiprocs=$num_nodes:tpn=$cpus_per_node:mem=${mem_mb}mb "
+      check_gpu_memory
+
+    else
+
+      # SLURM syntax
+      #limits="-t $wall_time -N $num_nodes-$num_nodes -n $cpus_per_node --mem-per-cpu=$memory_per_core "
+      # PBS syntax
+      limits="-l walltime=$wall_time -l nodes=${num_nodes}:tpn=$cpus_per_node -l select=mem=${mem_mb}mb "
+
+    fi
+
+  fi
+
+fi
+
+
+# As of 2019 licenses are; Intel, Hyperworks, PGI, ConvergeCFD
+if [ $license != "NA" ]
+then
+
+  #if [ $license == "ansyslic" ]
+  if [ $license == "uacomsollic" ]
+  then
+    #limits="--license=$license $limits"
+    limits="-L $license:1 $limits"
+  #elif [ $license == "matlabual2" ]
+  #then
+  #  limits="-L $license:1 $limits"
+  
+#following 3 lines were added by Sudha on 12-17-2018
+  #elif [ $license == "converge_super@hpcflexlm1" ]
+  elif [ $license == "convergecfdsrnivasan@130.160.143.42" ]
+  then
+    #limits="--license=converge_super@hpcflexlm1 $limits"
+    limits="--license=convergecfdsrnivasan@130.160.143.42:1 $limits"
+
+    # There are two more licenses, but they may not be needed for queue jobs
+    # LicenseName=converge_gui@hpcflexlm1
+        # Total=15 Used=0 Free=15 Remote=yes
+    # LicenseName=converge_super@hpcflexlm1
+        # Total=6 Used=0 Free=6 Remote=yes
+    # LicenseName=converge_tecplot@hpcflexlm1
+        # Total=15 Used=0 Free=15 Remote=yes
+
+  elif [ $license == "matstud_aa@perseus" ]
+  then
+    limits="-L matstud_aa@perseus:1 $limits"
+
+  elif [ $license == "fidapjob" ]
+  then
+
+    if [ $total_cpus == "1" ]
+    then
+      #limits="--license=fidapjob,fidapcpu $limits"
+      limits="-L fidapjob:1,fidapcpu:1 $limits"
+    else
+      #limits="--license=fidapjob,fidapcpu:$total_cpus $limits"
+      limits="-L fidapjob:1,fidapcpu:$total_cpus $limits"
+    fi
+
+  elif [ $license == "uabdyna" ]
+  then
+
+    # dyna tracks by number of cores
+    if [ $total_cpus == "1" ]
+    then
+      #limits="--license=uabdyna $limits"
+      limits="-L uabdyna:1 $limits"
+    else
+      #limits="--license=uabdyna:$total_cpus $limits"
+      limits="-L uabdyna:$total_cpus $limits"
+    fi
+
+  elif [ $license == "nvcc13" ]
+  then
+    # GPU with compute capability 1.3 or higher
+    # SLURM syntax
+    #limits=$limits" --constraint=nvcc13 --gres=gpu:$gpus_per_node"  # a specific coprocessor
+    # PBS syntax
+    limits=$limits" -l select=1:gpuarch=nvcc13:ngpus=$gpus_per_node:ncpus=1:mpiprocs=1"  # a specific coprocessor
+    check_gpu_memory
+
+  elif [ $license == "nvcc20" ]
+  then
+    # GPU with compute capability 2.0 or higher
+    # SLURM syntax
+    #limits=$limits" --constraint=nvcc20 --gres=gpu:$gpus_per_node"  # a specific coprocessor
+    # PBS syntax
+    limits=$limits" -l select=1:gpuarch=nvcc20:ngpus=$gpus_per_node:ncpus=1:mpiprocs=1"  # a specific coprocessor
+    check_gpu_memory
+
+  elif [ $license == "nvcc35" ]
+  then
+    # GPU with compute capability 3.5 or higher
+    # SLURM syntax
+    #limits=$limits" --constraint=nvcc35 --gres=gpu:$gpus_per_node"  # a specific coprocessor
+    # PBS syntax
+    limits=$limits" -l select=1:gpuarch=nvcc35:ngpus=$gpus_per_node:ncpus=1:mpiprocs=1"  # a specific coprocessor
+    check_gpu_memory
+
+  elif [ $license == "nvcc60" ]
+  then
+    # GPU with compute capability 6.0 or higher
+    # SLURM syntax
+    #limits=$limits" --constraint=nvcc60 --gres=gpu:$gpus_per_node"  # a specific coprocessor
+    # PBS syntax
+    limits=$limits" -l select=1:gpuarch=nvcc60:ngpus=$gpus_per_node:ncpus=1:mpiprocs=1"  # a specific coprocessor
+    check_gpu_memory
+
+  elif [ $license == "nvcc70" ]
+  then
+    # GPU with compute capability 7.0 or higher
+    # SLURM syntax
+    #limits=$limits" --constraint=nvcc70 --gres=gpu:$gpus_per_node"  # a specific coprocessor
+    # PBS syntax
+    limits=$limits" -l select=1:gpuarch=nvcc70:ngpus=$gpus_per_node:ncpus=1:mpiprocs=1"  # a specific coprocessor
+    check_gpu_memory
+
+  elif [ $license == "nvcc80" ]
+  then
+    # GPU with compute capability 7.0 or higher
+    # SLURM syntax
+    #limits=$limits" --constraint=nvcc80 --gres=gpu:$gpus_per_node"  # a specific coprocessor
+    # PBS syntax
+    limits=$limits" -l select=1:gpuarch=nvcc80:ngpus=$gpus_per_node:ncpus=1:mpiprocs=1"  # a specific coprocessor
+    check_gpu_memory
+
+  elif [ $license == "nvcc90" ]
+  then
+    # GPU with compute capability 7.0 or higher
+    # SLURM syntax
+    #limits=$limits" --constraint=nvcc90 --gres=gpu:$gpus_per_node"  # a specific coprocessor
+    # PBS syntax
+    limits=$limits" -l select=1:gpuarch=nvcc90:ngpus=$gpus_per_node:ncpus=1:mpiprocs=1"  # a specific coprocessor
+    check_gpu_memory
+
+  elif [ $license == "ualabaquslic" ]
+  then
+
+    # abaqus checks out 5 licenses at a time
+    # 4 + number of processors
+    abaqus_licenses=$((total_cpus+4))
+    #limits="--license=ualabaquslic:$abaqus_licenses $limits"
+    limits="-L ualabaquslic:$abaqus_licenses $limits"
+
+  fi
+
+
+fi
+
+#   adding flag to $limits for email behavior
+if [ "$queue_email_pref" != "DEFAULT" ]
+then
+  # this is SLURM syntax
+  #limits="--mail-type=$queue_email_pref $limits"
+  # this is PBS syntax
+  limits="-m $queue_email_pref $limits"
+fi
+
+
+echo $limits 
+

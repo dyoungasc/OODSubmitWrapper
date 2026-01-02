@@ -1,0 +1,53 @@
+#!/bin/bash
+#
+#  script to copy the queue .o file from OOD directory to launch directory
+#
+
+if [ "$#" -gt 1 ]
+then
+  echo
+  echo "Usage:  cp_ofile_ood [JOB_NUMBER]"
+  echo
+  echo "Copy the error log file from Open OnDemand back to your directory"
+  echo
+  exit
+fi
+
+if [ "$#" -eq 1 ]
+then
+  job_number=$1
+else
+  # guess at the job number, last one in this directory
+  job_number=$( ls *.i* 2>/dev/null | cut -f2 -d'.' | tr -d 'i' | sort -n | tail -1 )
+  check_job_num=$( echo $job_number | wc -c )
+  if [ "$check_job_num" -lt "2" ]
+  then
+    echo "ERROR: No Open OnDemand .i files found in this directory"
+    exit
+  else
+    echo "Attempting to retrieve output for job $job_number"
+  fi
+fi
+
+
+file_check=$( ls *i${job_number} 2>/dev/null | wc -c )
+if [ "$file_check" -lt "2" ]
+then
+  echo "ERROR: No file with a name ending in i${job_number} found in this directory"
+  exit
+fi
+
+ifile=$( ls | sort | grep i${job_number} )
+#echo "ifile=$ifile"
+ood_dir=$( grep "OOD template directory" $ifile | cut -f2 -d':' )
+
+file_check=$( ls ${ood_dir}/*o$job_number 2>/dev/null | wc -c )
+if [ "$file_check" -gt "1" ]
+then
+  cp ${ood_dir}/*o$job_number .
+else
+  echo "ERROR: No output file found in $ood_dir"
+  exit
+fi
+
+

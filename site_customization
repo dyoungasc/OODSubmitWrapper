@@ -1,0 +1,145 @@
+#!/bin/bash
+#
+
+# FIRST EDIT THESE FOR YOUR ORGANIZATION 
+domain_name="uni.edu"    # instead of foo.edu
+short_org_name="uni"     # instead of foo
+cluster_name_lc="beowulf"   # instead of bar lower case
+cluster_name_uc="BEOWULF"   # instead of BAR upper case
+
+
+echo " "
+echo "This script modifies file names and variable names"
+echo "The first step is to edit the variables at the top"
+echo "of the site_customization script file."
+echo " "
+echo "WARNING: Only run this script once"
+echo " "
+read -p "Have you have updated this script? (y/n): " answer
+
+if [ "$answer" == "y" ] || [ "$answer" == "Y" ]
+then
+
+  # check for git
+  git_test=$( ls -a | grep .git | grep -v .gitignore | wc -l )
+
+  cp DOTfoo_queue DOTfoo_queue.org
+  if [ "$git_test" -gt "0" ]
+  then
+    echo "This appears to be a git repository"
+    echo "renaming user account configuration file"
+    git mv DOTfoo_queue DOT${short_org_name}_queue
+  else
+    echo "This does not appear to be a git repository"
+    echo "renaming user account configuration file"
+    mv DOTfoo_queue DOT${short_org_name}_queue
+  fi
+
+  echo "updating variable names in DOT${short_org_name}_queue"
+  sed -i "s/foo.edu/$domain_name/g" DOT${short_org_name}_queue
+  sed -i "s/foo/$short_org_name/g" DOT${short_org_name}_queue
+  sed -i "s/BAR/$cluster_name_uc/g" DOT${short_org_name}_queue
+  sed -i "s/bar/$cluster_name_lc/g" DOT${short_org_name}_queue
+
+  cp INSTALL.md INSTALL.md.org
+  echo "updating variable names in INSTALL.md"
+  sed -i "s/foo.edu/$domain_name/g" INSTALL.md
+  sed -i "s/foo/$short_org_name/g" INSTALL.md
+  sed -i "s/BAR/$cluster_name_uc/g" INSTALL.md
+  sed -i "s/bar/$cluster_name_lc/g" INSTALL.md
+
+  cp README.md README.md.org
+  echo "updating variable names in README.md"
+  sed -i "s/foo.edu/$domain_name/g" README.md
+  sed -i "s/foo/$short_org_name/g" README.md
+  sed -i "s/BAR/$cluster_name_uc/g" README.md
+  sed -i "s/bar/$cluster_name_lc/g" README.md
+
+  cp programmers_guide.md programmers_guide.md.org
+  echo "updating variable names in programmers_guide.md"
+  sed -i "s/foo.edu/$domain_name/g" programmers_guide.md
+  sed -i "s/foo/$short_org_name/g" programmers_guide.md
+  sed -i "s/BAR/$cluster_name_uc/g" programmers_guide.md
+  sed -i "s/bar/$cluster_name_lc/g" programmers_guide.md
+
+  cp -r scripts scripts.org
+  echo "updating source directory name"
+  if [ "$git_test" -gt "0" ]
+  then
+    git mv scripts/foo_source_ood scripts/${short_org_name}_source_ood
+  else
+    mv scripts/foo_source_ood scripts/${short_org_name}_source_ood
+  fi
+
+  cd scripts  
+  echo "updating variable names in scripts"
+
+  sed -i "s/foo.edu/$domain_name/g" constraints_to_pbs_ood
+  sed -i "s/foo/$short_org_name/g" constraints_to_pbs_ood
+  sed -i "s/BAR/$cluster_name_uc/g" constraints_to_pbs_ood
+  sed -i "s/bar/$cluster_name_lc/g" constraints_to_pbs_ood
+
+  sed -i "s/foo.edu/$domain_name/g" cp_ofile_ood
+  sed -i "s/foo/$short_org_name/g" cp_ofile_ood
+  sed -i "s/BAR/$cluster_name_uc/g" cp_ofile_ood
+  sed -i "s/bar/$cluster_name_lc/g" cp_ofile_ood
+
+  sed -i "s/foo.edu/$domain_name/g" name_prologue_ood
+  sed -i "s/foo/$short_org_name/g" name_prologue_ood
+  sed -i "s/BAR/$cluster_name_uc/g" name_prologue_ood
+  sed -i "s/bar/$cluster_name_lc/g" name_prologue_ood
+
+  sed -i "s/foo.edu/$domain_name/g" print_prologue_ood
+  sed -i "s/foo/$short_org_name/g" print_prologue_ood
+  sed -i "s/BAR/$cluster_name_uc/g" print_prologue_ood
+  sed -i "s/bar/$cluster_name_lc/g" print_prologue_ood
+
+  sed -i "s/foo.edu/$domain_name/g" qquery_ood
+  sed -i "s/foo/$short_org_name/g" qquery_ood
+  sed -i "s/BAR/$cluster_name_uc/g" qquery_ood
+  sed -i "s/bar/$cluster_name_lc/g" qquery_ood
+
+  sed -i "s/foo.edu/$domain_name/g" qsub_wrapper_ood
+  sed -i "s/foo/$short_org_name/g" qsub_wrapper_ood
+  sed -i "s/BAR/$cluster_name_uc/g" qsub_wrapper_ood
+  sed -i "s/bar/$cluster_name_lc/g" qsub_wrapper_ood
+
+  sed -i "s/foo.edu/$domain_name/g" set_limits_ood
+  sed -i "s/foo/$short_org_name/g" set_limits_ood
+  sed -i "s/BAR/$cluster_name_uc/g" set_limits_ood
+  sed -i "s/bar/$cluster_name_lc/g" set_limits_ood
+
+  sed -i "s/foo.edu/$domain_name/g" set_queue_ood
+  sed -i "s/foo/$short_org_name/g" set_queue_ood
+  sed -i "s/BAR/$cluster_name_uc/g" set_queue_ood
+  sed -i "s/bar/$cluster_name_lc/g" set_queue_ood
+
+  sed -i "s/foo.edu/$domain_name/g" special_queues_ood
+  sed -i "s/foo/$short_org_name/g" special_queues_ood
+  sed -i "s/BAR/$cluster_name_uc/g" special_queues_ood
+  sed -i "s/bar/$cluster_name_lc/g" special_queues_ood
+
+  sed -i "s/foo.edu/$domain_name/g" check_constraints_ood
+  sed -i "s/foo/$short_org_name/g" check_constraints_ood
+  sed -i "s/BAR/$cluster_name_uc/g" check_constraints_ood
+  sed -i "s/bar/$cluster_name_lc/g" check_constraints_ood
+
+  cd ${short_org_name}_source_ood  
+  echo "updating variable names in scripts/${short_org_name}_source_ood"
+  sed -i "s/foo.edu/$domain_name/g" *
+  sed -i "s/foo/$short_org_name/g" *
+  sed -i "s/BAR/$cluster_name_uc/g" *
+  sed -i "s/bar/$cluster_name_lc/g" *
+
+  cd ../..
+
+  cp -r templates templates.org
+  cd templates  
+  echo "updating variable names in templates"
+  sed -i "s/foo.edu/$domain_name/g" */*
+  sed -i "s/foo/$short_org_name/g" */*
+  sed -i "s/BAR/$cluster_name_uc/g" */*
+  sed -i "s/bar/$cluster_name_lc/g" */*
+
+fi
+

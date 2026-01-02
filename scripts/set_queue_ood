@@ -1,0 +1,259 @@
+#!/bin/bash
+#
+#  script to set value of $queue in queue scripts
+#
+#
+# This software is the intellectual property of CSRA (formerly CSC) or any company that may obtain the rights from CSRA.  
+# The Alabama Supercomputer Authority has rights to continue using this software, but not to distribute it, 
+# even if a different professional services contractor is contracted.  Subsequent contracting organizations may use and edit
+# this software on behalf of the Alabama Supercomputer Authority, but may not distribute this or any modified version of it
+# to their other customers.
+
+
+if [ "$#" -ne 1 ]
+then
+  echo "0000.ERROR-usage-set_queue_ood-queue"
+  exit
+fi
+
+queue_requested=$1
+
+if [ -f qfile3 ]
+then
+  read num_nodes cpus_per_node mem_mb gpus_per_node < qfile3
+else
+  echo "0000.ERROR-in-set_queue_ood-qfile3-not-found"
+  exit
+  # Make sure you have write permissions in this directory
+fi
+
+hours_per_cpu=`echo $wall_time | cut -f 1 -d ':'`
+
+if [ $num_nodes == "NA" ]
+then
+  total_cpus=$cpus_per_node
+elif [ $cpus_per_node == "NA" ]
+then
+  total_cpus=$num_nodes
+else
+  total_cpus=$(( num_nodes * cpus_per_node ))
+fi
+
+#*********************** LOAD PREFERENCES ****************
+# set defaults
+queue_flags=""
+
+
+# See if they typed in a known queue
+queue_check=$( /sysopt/pbs/bin/qstat -Q | /usr/bin/grep ^$queue_requested | /usr/bin/wc -l )
+
+# DEBUG line
+#echo "queue_check=$queue_check"
+
+# too many set
+if [ "$queue_check" -ge "1" ]
+then
+
+  analyst_check=$( groups | grep analyst | wc -l )
+
+  if [ "$queue_requested" == "benchmark" ]
+  then
+    #queue_flags="-q benchmark --constraint=bar --exclusive"
+    #queue_flags="-q benchmark --exclusive"
+    queue_flags="-q benchmark"
+
+  # Activeate the class section only if programming classes are benchmarking
+  # NOTE that this is limited by the number of nodes assigned to the class
+  # queue reservation.  It also results in 1 GPU job at a time per architecture.
+  #
+  elif [ "$queue_requested" == "class" ]
+  then
+    queue_flags="-q class -W group_list=classq"
+  
+  elif [ "$queue_requested" == "special" ]
+  then
+    queue_flags="-q special -W group_list=specialq"
+  
+  elif [ "$queue_requested" == "commercial" ]
+  then
+    queue_flags="-q commercial -W group_list=comq"
+  
+  #elif [ "$queue_requested" == "class" ]
+  #then
+  #  queue_flags="-q class --exclusive -W group_list=classq"
+  #
+  #elif [ "$queue_requested" == "class_gpu" ]
+  #then
+  #  queue_flags="-q class_gpu --exclusive -W group_list=classq"
+
+  else
+
+    # a testing kludge to allow analyst only
+    #if [ "$analyst_check" -gt "0" ]
+    #then
+      queue_flags="-q $queue_requested"
+    #fi
+
+  fi
+
+  # future maybe add more error trapping here
+
+else  # virtual queue specified
+
+  # SHOULD NOT BE USED RIGHT NOW, BUT KEEPING HOOKS FOR FUTURE
+  # then comment out the following two lines
+  echo "0000.ERROR-in-set_queue_ood-queue-name-${queue_requested}-not-recognized"
+  exit
+
+  # set queue prefix
+  if [ "$queue_requested" == "small" ]
+  then
+    queue_flags="$queue_flags -q small"
+  elif [ "$queue_requested" == "medium" ]
+  then
+    queue_flags="$queue_flags -q medium"
+  elif [ "$queue_requested" == "large" ]
+  then
+    queue_flags="$queue_flags -q large"
+  elif [ "$queue_requested" == "class" ]
+  then
+    queue_flags="$queue_flags -q class -W group_list=classq"
+  elif [ "$queue_requested" == "class_gpu" ]
+  then
+    queue_flags="$queue_flags -q class_gpu -W group_list=classq"
+  elif [ "$queue_requested" == "gpu" ]
+  then
+    queue_flags="$queue_flags -q gpu"
+  elif [ "$queue_requested" == "benchmark" ]
+  then
+    queue_flags="$queue_flags -q benchmark"
+  elif [ "$queue_requested" == "sysadmin" ]
+  then
+    queue_flags="$queue_flags -q sysadmin"
+  elif [ "$queue_requested" == "commercial -W group_list=comq" ]
+  then
+    queue_flags="$queue_flags -q comm"
+  elif [ "$queue_requested" == "special" ]
+  then
+    queue_flags="$queue_flags -q special -W group_list=specialq"
+  elif [ "$queue_requested" == "baudry" ]
+  then
+    queue_flags="$queue_flags -q baudry"
+  elif [ "$queue_requested" == "daytime" ]
+  then
+    queue_flags="$queue_flags -q day"
+  elif [ "$queue_requested" == "huge" ]
+  then
+    queue_flags="$queue_flags -q huge"
+  elif [ "$queue_requested" == "express" ]
+  then
+    queue_flags="$queue_flags -q exprs"
+  else
+    echo "0000.ERROR-unknown-queue-name-in-set_queue_ood"
+    exit
+  fi
+
+  # Set for shared memory, distributed or other
+
+  if [ $num_nodes == "NA" ]  # single node
+  then
+
+    # error trap
+    if [ $cpus_per_node == "NA" ]
+    then
+      echo "ERROR: in set_queue, nodes and cpus can't both be NA"
+      exit
+    fi
+
+  fi
+
+fi # virtual queue specified
+
+
+# error trap in case memory isn't configured
+queue_mem_check=$( /scripts/qlimits -ni | /usr/bin/grep $queue_requested | /usr/bin/awk '{print $3}' | /usr/bin/wc -l )
+if [ "$queue_mem_check" -eq "0" ]
+then
+  >&2 echo " "
+  >&2 echo "ERROR: in set_queue_ood.  No memory limit set for this queue."
+  >&2 echo "       Or you dont have access to this queue."
+  >&2 echo " "
+  echo "0000.ERROR-in-set_queue_ood-no-memory-limits-or-no-access"
+  exit
+fi
+
+
+### Check memory
+if [ "$queue_requested" == "class" ]
+then
+  queue_mem_raw=`qlimits -ni | grep $queue_requested | grep -v gpu | awk '{print $3}'`
+elif [ "$queue_requested" == "gpu" ]
+then
+  queue_mem_raw=`qlimits -ni | grep $queue_requested | grep -v class | awk '{print $3}'`
+else
+  queue_mem_raw=`qlimits -ni | grep $queue_requested | awk '{print $3}'`
+fi
+
+# fix upper case memory setting
+queue_mem_raw=`echo $queue_mem_raw | tr A-Z a-z`
+
+# convert memory to mb
+tb_test=`echo $queue_mem_raw | grep tb | wc -l`
+if [ "$tb_test" -gt "0" ]
+then
+  mem_temp=`echo $queue_mem_raw | tr -d 't' | tr -d 'b'`
+  queue_mem_mb=$(( $mem_temp * 1000000 ))
+fi
+
+gb_test=`echo $queue_mem_raw | grep gb | wc -l`
+#echo "gb_test $gb_test"
+if [ "$gb_test" -gt "0" ]
+then
+  dash_test=`echo $queue_mem_raw | grep "-" | wc -l`
+  if [ "$dash_test" -gt "0" ]
+  then
+    mem_temp=`echo $queue_mem_raw | tr -d 'g' | tr -d 'b' | cut -f 2 -d '-'`
+  else
+    mem_temp=`echo $queue_mem_raw | tr -d 'g' | tr -d 'b'`
+  fi
+  queue_mem_mb=$(( $mem_temp * 1000 ))
+fi
+
+mb_test=`echo $queue_mem_raw | grep mb | wc -l`
+#echo "mb_test $mb_test"
+if [ "$mb_test" -gt "0" ]
+then
+  queue_mem_mb=`echo $queue_mem_raw | tr -d 'm' | tr -d 'b'`
+fi
+
+if [ "$mem_mb" -gt "$queue_mem_mb" ]
+then
+  echo "0000.ERROR-in-set_queue_ood-requested-memory-exceeds-limit-for-$queue"
+  exit
+  exit
+fi
+
+# see if it is below the minumum
+if [ "$mem_mb" -eq "0" ]
+then
+  mem_mb=1
+fi
+
+dash_test=`echo $queue_mem_raw | grep "-" | wc -l`
+if [ "$dash_test" -gt "0" ]
+then
+  mem_min_raw=`echo $queue_mem_raw | tr -d 'g' | tr -d 'b' | cut -f 1 -d '-'`
+  mem_min=$(( $mem_min_raw * 1000 ))
+
+  if [ "$mem_mb" -lt "$mem_min" ]
+  then
+    echo "0000.ERROR-Requested-memory-is-below-the-minimum-for-$queue_requested"
+    exit
+  fi
+
+fi
+
+
+echo $queue_flags
+
+

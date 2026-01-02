@@ -1,0 +1,554 @@
+#!/bin/sh
+# set -x
+#
+# This software is the intellectual property of CSRA (formerly CSC) or any company that may obtain the rights from CSRA.  
+# The Alabama Supercomputer Authority has rights to continue using this software, but not to distribute it, 
+# even if a different professional services contractor is contracted.  Subsequent contracting organizations may use and edit
+# this software on behalf of the Alabama Supercomputer Authority, but may not distribute this or any modified version of it
+# to their other customers.
+#
+#====================================================================
+# script for finding out NQS settings for a batch job on the ASN Cray/SGI
+# this script is unique to each computers installation's NQS setup...
+# used by the "run" scripts in /scripts
+# Eric Bradford, Nichols Research Corporation
+# Modified 12/26/93 Dr. James S. Newhouse
+# Modified 3/13/94 Dr. James S. Newhouse
+# Modified 3/14/94 Alan K. Minga
+# Modified 3/17/94 Alan K. Minga
+# Modified 4/5/95 Dr. James S. Newhouse
+# Modified 11/30/95 Dr. James S. Newhouse
+# Modified 5/22/96 J.D. Becker
+# Modified 1/20/99 Terry D. Rolin 
+# Modified 10/26/2000 Terry D. Rolin
+# Adapted to PBS Pro 7/16/04 Dave Young
+# Adapted to MOAB 12/20/07 Dave Young
+# Added calls to Swami 5/20/11 Dave Young
+# Implemented a .foo_queue preferences file 4/18/12 Dave Young
+# May, 2016 converted to SLURM Dave Young
+# Oct, 2016 made separate queues for gpus Dave Young
+# 2023 adapted back to PBS Dave Young
+# 2024 adapted to Open OnDemand Dave Young
+#====================================================================
+
+#  this script accepts a -s argument to show serial queues only
+#     qquery_ood foo_ood_template_file [-s]
+
+#  this script accepts a -g argument to show gpu queues only
+#     qquery_ood foo_ood_template_file [-g]
+
+# configure script
+#******************* SET FOR MACHINE ********************
+
+# defaults if the queue has no min/max, i.e. route queues
+TIME_ROUTE_DEFAULT="40:00:00"
+MEMORY_ROUTE_DEFAULT="1gb"
+NUM_CPUS_ROUTE_DEFAULT="1"
+
+# DEBUG - testing our warning delivery mechanism
+#echo "WARNING: Any warning messages go in this file." >>${1}.warning
+
+#-------------------------------------------------------------------
+# Process & error trap script arguments
+#-------------------------------------------------------------------
+
+#  See if they gave an argument
+serial_only=FALSE
+gpu_only=FALSE
+
+# Has at least two argments
+if [ "$#" -gt 1 ]
+then
+  #echo "there are arguments to qquery"
+
+  # earlier version had a single equal sign
+  if test "$2" == "-s" 
+  then
+    serial_only=TRUE
+  fi
+
+  if test "$2" == "-g" 
+  then
+    gpu_only=TRUE
+  fi
+
+fi # end of has at least two arguments
+
+
+#echo "serial_only = "$serial_only
+
+
+#-------------------------------------------------------------------
+# Preferences to control the behavior of the scripts
+#-------------------------------------------------------------------
+
+# Initialize variables for preferences
+queue_name_pref=PROMPT
+start_time_pref=SOONEST
+num_cpus_pref=PROMPT
+cpu_time_pref=PROMPT
+memory_pref=PROMPT
+
+# Read queue preferences if available.
+if [ -f ~/.foo_queue ]
+then
+  # source preferences file
+  source ~/.foo_queue
+fi
+
+
+# check for invalid queue_name_pref
+# syntax for multiple queue systems
+qos_check=`qlimits | grep $queue_name_pref | wc -l`
+valid_queue=FALSE
+if [ "$queue_name_pref" == "PROMPT" ]
+then
+  valid_queue=TRUE
+elif [ "$qos_check" -eq "1" ]
+then
+  valid_queue=TRUE
+elif [ "$queue_name_pref" == "express" ]
+then
+  valid_queue=TRUE
+elif [ "$queue_name_pref" == "small" ]
+then
+  valid_queue=TRUE
+elif [ "$queue_name_pref" == "medium" ]
+then
+  valid_queue=TRUE
+elif [ "$queue_name_pref" == "large" ]
+then
+  valid_queue=TRUE
+elif [ "$queue_name_pref" == "class" ]
+then
+  valid_queue=TRUE
+elif [ "$queue_name_pref" == "gpu" ]
+then
+  valid_queue=TRUE
+elif [ "$queue_name_pref" == "special" ]
+then
+  valid_queue=TRUE
+#elif [ "$queue_name_pref" == "baudry" ]
+#then
+#  valid_queue=TRUE
+elif [ "$queue_name_pref" == "commercial" ]
+then
+  valid_queue=TRUE
+elif [ "$queue_name_pref" == "benchmark" ]
+then
+  valid_queue=TRUE
+elif [ "$queue_name_pref" == "sysadmin" ]
+then
+  valid_queue=TRUE
+fi
+
+
+if [ "$valid_queue" == "FALSE" ]
+then
+  echo "WARNING: the queue_name_pref in your .foo_queue file is invalid." >>${1}.warning
+  queue_name_pref=PROMPT
+fi
+
+#-------------------------------------------------------------------
+# prompt for the queue name
+#-------------------------------------------------------------------
+if [ "$queue_name_pref" == "PROMPT" ]
+then
+
+  queue=$( /usr/bin/grep foo_queue_name $1 | /usr/bin/grep -v ^# | cut -f 2 -d '=' )
+
+  check_queue=$( echo $queue | /usr/bin/wc -c )
+  if [ "$check_queue" -eq "0" ]
+  then
+    echo "WARNING: the queue_name_pref in your template file is invalid. Using small" >>${1}.warning
+    queue=small
+  fi
+
+else
+  queue=$queue_name_pref
+  echo "WARNING: Using queue $queue (as specified in your .foo_queue file)." >>${1}.warning
+fi
+
+# check that they entered something
+if [ $queue ]
+then
+
+  # check that it is a valid route queue and 
+  # syntax for multiple queue systems
+  qos_check=`qlimits | grep $queue_name_pref | wc -l`
+  if [ "$qos_check" -eq "1" ]
+  then
+    queue_test="$queue"
+  fi
+
+  if [ $queue_test ]
+  then
+
+    # use small queue for shared, max for distributed
+    default_time=$TIME_ROUTE_DEFAULT
+
+  else
+
+    # See if it is one of our programatically defined options
+    if [ "$queue" == "express" ]
+    then
+      queue_test="express"
+    fi
+
+    if [ "$queue" == "small" ]
+    then
+      queue_test="small"
+    fi
+
+    if [ "$queue" == "medium" ]
+    then
+      queue_test="medium"
+    fi
+
+    if [ "$queue" == "large" ]
+    then
+      queue_test="large"
+    fi
+
+    if [ "$queue" == "bigmem" ]
+    then
+      queue_test="bigmem"
+    fi
+
+    if [ "$queue" == "class" ]
+    then
+      queue_test="class"
+    fi
+
+    if [ "$queue" == "gpu" ]
+    then
+      queue_test="gpu"
+    fi
+
+    if [ "$queue" == "classgpu" ]
+    then
+      queue_test="classgpu"
+    fi
+
+    if [ "$queue" == "benchmark" ]
+    then
+      queue_test="benchmark"
+    fi
+
+    if [ "$queue" == "special" ]
+    then
+      queue_test="special"
+    fi
+
+#    if [ "$queue" == "baudry" ]
+#    then
+#      queue_test="baudry"
+#    fi
+
+    if [ "$queue" == "commercial" ]
+    then
+      queue_test="commercial"
+    fi
+
+    if [ "$queue" == "sysadmin" ]
+    then
+      queue_test="sysadmin"
+    fi
+
+    if [ $queue_test ]
+    then
+      junk=1
+    else
+      echo "0000.ERROR-queue-name-not-recognized-$queue"
+      exit
+    fi
+
+  fi
+
+  #break
+else
+
+  if [ "$gpu_only" == "TRUE" ]
+  then
+    queue="gpu"
+  else
+    queue="small"
+  fi
+  default_time=$TIME_ROUTE_DEFAULT
+fi
+
+#-------------------------------------------------------------------
+# query user for number of cpus if it is a parallel queue
+#-------------------------------------------------------------------
+num_cpus=1
+if test "$serial_only" = "FALSE" 
+then
+
+  parallel_test=`cat /scripts/parallel_pbs.txt | grep $queue`
+  if [ "$parallel_test" ]
+  then 
+    # default is the minimum number for queue
+    if [ "$queue" == "huge" ]
+    then
+      default_num_cpus="64"
+    else
+      default_num_cpus=$NUM_CPUS_ROUTE_DEFAULT
+    fi
+
+    # prompt for number of CPUs
+    if [ "$num_cpus_pref" == "PROMPT" ]
+    then
+
+      num_cpus=$( /usr/bin/grep foo_num_cpus $1 | /usr/bin/grep -v ^# | cut -f 2 -d '=' )
+
+      check_num_cpus=$( echo $num_cpus | /usr/bin/wc -c )
+      if [ "$check_num_cpus" -lt "2" ]
+      then
+        num_cpus=$default_num_cpus
+        echo "WARNING: Defaulting to $num_cpus cores, since not set" >>${1}.warning
+      fi
+
+  
+      if [ $num_cpus ]
+      then 
+        junk=0
+      else
+        num_cpus=$default_num_cpus
+      fi 
+
+    elif [ "$num_cpus_pref" == "DEFAULT" ]
+    then
+      num_cpus=$default_num_cpus
+      echo "WARNING: Defaulting to $num_cpus cores, per your .foo_queue file" >>${1}.warning
+    else
+      num_cpus=$num_cpus_pref
+      echo "WARNING: Using $num_cpus processor cores, per your .foo_queue file" >>${1}.warning
+    fi
+
+  fi  # They selected a parallel queue
+
+else
+
+  echo "WARNING: This source script only allows 1 CPU core" >>${1}.warning
+
+fi  # not a serial only job
+
+# error traps for GPU jobs
+if [ "$gpu_only" == "TRUE" ]
+then
+  gpu_valid=FALSE
+  if [ "$queue" == "gpu" ]
+  then
+    gpu_valid=TRUE
+  elif [ "$queue" == "classgpu" ]
+  then
+    gpu_valid=TRUE
+  elif [ "$queue" == "sysadmin" ]
+  then
+    gpu_valid=TRUE
+  elif [ "$queue" == "commercial" ]
+  then
+    gpu_valid=TRUE
+  fi
+  
+  if [ "$gpu_valid" == "FALSE" ]
+  then
+    echo "0000.ERROR-a-GPU-capable-queue-must-be-selected"
+    exit
+  fi
+fi
+
+
+queue_min_cpus=`/scripts/qlimits -ni | grep $queue | head -1 | awk '{print $4}' | cut -f 1 -d '-'`
+queue_max_cpus=`/scripts/qlimits -ni | grep $queue | head -1 | awk '{print $4}' | cut -f 2 -d '-'`
+
+# check for only one value
+if [ $queue_max_cpus ] 
+then
+  junk=1
+else
+  queue_max_cpus="1"
+fi
+
+if [ $queue_min_cpus ]
+then 
+  junk=0
+else
+  queue_min_cpus="1"
+fi 
+
+#echo "PUT SWAMI HERE"
+
+#-------------------------------------------------------------------
+# query user for time limit according to specified queue
+#-------------------------------------------------------------------
+
+if [ "$queue"=="class" ]
+then
+  #pcput_time=`/scripts/qlimits -ni | grep $queue | grep -v gpu | grep -v uv | awk '{print $2}'`
+  pcput_time=`/scripts/qlimits -ni | grep $queue | grep -v gpu | awk '{print $2}'`
+elif [ "$queue"=="gpu" ]
+then
+  pcput_time=`/scripts/qlimits -ni | grep $queue | grep -v class | awk '{print $2}'`
+else
+  pcput_time=`/scripts/qlimits -ni | grep $queue | awk '{print $2}'`
+fi
+default_time=$pcput_time
+
+# check for no default, i.e. route queue
+if [ $pcput_time ]
+then
+  junk=0
+else
+  # use small queue for shared, max for distributed
+  default_time=$TIME_ROUTE_DEFAULT
+  if [ "$queue"=="class" ]
+  then
+    default_time="01:00:00"
+  fi
+  if [ "$queue"=="express" ]
+  then
+    default_time="01:00:00"
+  fi
+fi
+
+if [ "$cpu_time_pref" == "PROMPT" ]
+then
+
+  walltime=$( /usr/bin/grep foo_cpu_time $1 | /usr/bin/grep -v ^# | cut -f 2 -d '=' )
+
+  check_walltime=$( echo $walltime | /usr/bin/wc -c )
+  if [ "$check_walltime" -lt "2" ]
+  then
+    walltime=$default_time
+    echo "WARNING: no foo_cpu_time in your template file. Default $walltime" >>${1}.warning
+  fi
+
+
+  if [ $walltime ]
+  then 
+    junk=0
+  else
+    walltime=$default_time
+  fi 
+
+elif [ "$cpu_time_pref" == "DEFAULT" ]
+then
+  walltime=$default_time
+  echo "WARNING: CPU Time limit is $walltime for this queue per your .foo_queue file settings." >>${1}.warning
+else
+  walltime=$cpu_time_pref
+  echo "WARNING: CPU Time limit is $walltime per your .foo_queue file settings." >>${1}.warning
+fi
+
+
+#-------------------------------------------------------------------
+# query user for memory needs
+#-------------------------------------------------------------------
+
+# memory is total for job
+
+# default memory = num_cpus * 1 gb
+if test $num_cpus -ge 64
+then
+  default_memory="64gb"
+else
+
+  if [ "$queue" == "small" ] && [ "$num_cpus" -gt "4" ]
+  then
+    default_memory="4gb"
+  else
+    default_memory=${num_cpus}"gb"
+  fi
+
+fi
+
+# default memory for express
+queue_test=`echo $queue | grep express | wc -l`
+if test $queue_test -gt 0
+then
+  default_memory="500mb"
+fi
+
+if [ "$memory_pref" == "PROMPT" ]
+then
+
+  memory=$( /usr/bin/grep foo_memory $1 | /usr/bin/grep -v ^# | cut -f 2 -d '=' )
+
+  check_memory=$( echo $memory | /usr/bin/wc -c )
+  if [ "$check_memory" -lt "2" ]
+  then
+    memory=$default_memory
+    echo "WARNING: Memory not set using $memory default." >>${1}.warning
+  fi
+
+
+  if [ $memory ]
+  then 
+    junk=0
+  else
+    memory=$default_memory
+  fi 
+
+elif [ "$memory_pref" == "DEFAULT" ]
+then
+    memory=$default_memory
+    echo "WARNING: Memory limit will be the $memory default, per your .foo_queue file." >>${1}.warning
+else
+    memory=$memory_pref
+    echo "WARNING: Memory limit will be $memory per your .foo_queue file." >>${1}.warning
+fi
+
+# error if no units given on memory
+memory_units=`echo $memory | grep "kb\|mb\|gb\|tb" | wc -l`
+if test $memory_units -eq 0
+then
+  echo "0000.ERROR-memory-units-are-missing-$memory"
+  exit
+fi
+
+
+#-------------------------------------------------------------------
+# query user for start date and time
+#-------------------------------------------------------------------
+if [ "$start_time_pref" == "PROMPT" ]
+then
+
+  sttime=$( /usr/bin/grep foo_start_time $1 | /usr/bin/grep -v ^# | cut -f 2 -d '=' )
+
+  check_sttime=$( echo $sttime | /usr/bin/wc -c )
+  if [ "$check_sttime" -eq "0" ]
+  then
+    echo "WARNING: no foo_start_time in your template file. Defaulting to immediate" >>${1}.warning
+    sttime=`date +%Y%m%d%H%M.%S`
+  fi
+
+
+  if [ "$sttime" ]
+  then
+    junk=0
+  else
+    # format from MOAB / PBS
+    sttime=`date +%Y%m%d%H%M.%S`
+    # format from SLURM
+    #sttime=`date +%Y-%m-%dT%H:%M:%S`
+  fi
+
+else
+    # start as soon as possible
+    # the only other option is SOONEST
+
+    # format from Moab / PBS
+    sttime=`date +%Y%m%d%H%M.%S`
+    # format from SLURM
+    #sttime=`date +%Y-%m-%dT%H:%M:%S`
+fi
+
+#-------------------------------------------------------------------
+# now put this info into a temporary file
+#-------------------------------------------------------------------
+#echo $queue $walltime $memory $filesz $sttime $num_cpus  > qfile
+
+echo "$queue $walltime $memory $sttime $num_cpus"  > qfile
+echo "$queue" >qfile5
+

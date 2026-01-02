@@ -1,0 +1,24 @@
+# These are examples of all possible input flags
+# Rows beginning with # are ignored
+# foo_source is mandatory for all scripts
+
+# REQUIRED - unless set in .foo_queue
+foo_source=runlammps_gpu
+# Set the name of the input file as foo_input1 
+foo_input1=MY_INPUT_FILE
+foo_queue_name=gpu
+foo_job_dir=/home/MY_ACCOUNT/MY_DIRECTORY
+
+# OPTIONAL
+#foo_input2=water.log
+# foo_num_cpus is actually number of physical CPU cores
+#foo_num_cpus=2
+#foo_memory=2gb
+#foo_start_time=SOONEST
+#foo_job_name=waterG16
+#foo_queue_email=ae
+# foo_cpu_time is actually max wall time
+#foo_cpu_time=1:00:00
+#foo_cluster=milan
+#foo_gpu=NA
+

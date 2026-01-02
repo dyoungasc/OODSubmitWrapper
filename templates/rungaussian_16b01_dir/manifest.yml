@@ -1,0 +1,19 @@
+# manifest.yml provides key value attributes for the template
+# when the job template directory is copied, this file will not be included in
+# the copy; however, the attributes specified here will become the default
+# attributes set in the database for the newly created job
+
+# name of the template and default job name when copied
+name: rungaussian_16b01
+
+# notes tell the user what the template is for
+# and display when the user clicks "create Job ()Choose Template)" and selects
+# this template
+notes: A single node Gaussian job with the default (newest) version
+
+# specifies the script that will be submitted to the batch system
+script: rungaussian_16b01_template_file 
+
+# host - specifies the default host cluster id that should be set
+# Not needed on ASA-X
+# host: bar

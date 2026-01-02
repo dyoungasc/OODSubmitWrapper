@@ -1,0 +1,24 @@
+# These are examples of all possible input flags
+# Rows beginning with # are ignored
+# foo_source is mandatory for all scripts
+
+# REQUIRED - unless set in .foo_queue
+foo_source=run_script_mpi_scratch
+# Enter the name of your script in foo_input1
+foo_input1=MY_SCRIPT_FILE
+foo_queue_name=small
+foo_job_dir=/home/MY_ACCOUNT/MY_DIRECTORY
+
+# OPTIONAL
+# foo_num_cpus is actually number of physical CPU cores IGNORED
+#foo_num_cpus=1
+#foo_memory=1gb
+#foo_job_name=SCRIPT
+#foo_input2=NA
+#foo_start_time=SOONEST
+#foo_queue_email=ae
+# foo_cpu_time is actually max wall time
+#foo_cpu_time=1:00:00
+#foo_cluster=milan
+#foo_gpu=NA
+

@@ -1,0 +1,33 @@
+
+#
+#  This script is part of the submit proces.
+#  It renames the prologue file with the job number
+#
+
+#job_number=$( cat job_num.txt | cut -f 4 -d ' ' )
+job_number=$( /usr/bin/cat job_num.txt | /usr/bin/cut -f 1 -d '.' )
+echo "  Job number: $job_number" >>$prologue_file
+echo " " >>$prologue_file
+sleep 1
+/usr/bin/mv prologue.txt ${jobname}.i${job_number}
+/usr/bin/cp ${jobname}.i${job_number} $foo_job_dir
+
+# the uncommented variables are in the .i file
+#template_check=$( /usr/bin/ls | /usr/bin/grep template | /usr/bin/wc -l )
+#if [ "$template_check" -gt "0" ]
+#then
+# /usr/bin/cp *template* $foo_job_dir
+#fi
+
+warning_check=$( /usr/bin/ls | /usr/bin/grep warning | /usr/bin/wc -l )
+if [ "$warning_check" -gt "0" ]
+then
+ /usr/bin/cat *warning* >${foo_job_dir}/${jobname}.w${job_number}
+fi
+
+/usr/bin/rm job_num.txt
+
+# This saves the target directory outside of SLURM
+# grafana uses this to know the location for graphs
+echo $pwddir >/metrics/jobs/${job_number}.txt
+

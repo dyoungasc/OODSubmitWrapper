@@ -1,0 +1,162 @@
+#!/bin/bash
+#
+#  script to convert SLURM constraints to PBS flags
+#
+#
+# This software is the intellectual property of GDIT (formerly CSC) or any company that may obtain the rights from GDIT.  
+# The Alabama Supercomputer Authority has rights to continue using this software, but not to distribute it, 
+# even if a different professional services contractor is contracted.  Subsequent contracting organizations may use and edit
+# this software on behalf of the Alabama Supercomputer Authority, but may not distribute this or any modified version of it
+# to their other customers.
+
+# these append to the -l select from set_limits
+
+if [ "$#" -ne 1 ]
+then
+  exit
+fi
+
+
+if [ "$#" -ne 1 ]
+then
+  echo "0000.ERROR-Usage:-constraints_to_pbs-constraints"
+  exit
+fi
+
+constraints=$1
+pbs_flags=""
+
+#echo "DEBUG: constraints_to_pbs $constraints"
+
+
+milan_test=$( echo $constraints | grep -ci milan )
+if [ $milan_test -gt 0 ]
+then
+  pbs_flags="$pbs_flags:cpuchip=Milan"
+fi
+
+genoa_test=$( echo $constraints | grep -ci genoa )
+if [ $genoa_test -gt 0 ]
+then
+  pbs_flags="$pbs_flags:cpuchip=Genoa"
+fi
+
+haswell_test=$( echo $constraints | grep -ci haswell )
+if [ $haswell_test -gt 0 ]
+then
+  pbs_flags="$pbs_flags:cpuchip=Haswell"
+fi
+
+icelake_test=$( echo $constraints | grep -ci icelake )
+if [ $icelake_test -gt 0 ]
+then
+  pbs_flags="$pbs_flags:cpuchip=Icelake"
+fi
+
+x86_test=$( echo $constraints | grep -ci x86-64 )
+if [ $x86_test -gt 0 ]
+then
+  pbs_flags="$pbs_flags:chiparch=x86-64"
+fi
+
+arm64_test=$( echo $constraints | grep -ci arm64 )
+if [ $arm64_test -gt 0 ]
+then
+  pbs_flags="$pbs_flags:chiparch=arm64"
+fi
+
+# regular nodes
+host_test=$( echo $constraints | grep -ci bar[0-9] )
+if [ $host_test -gt 0 ]
+then
+  host=$( echo $constraints | cut -f 2 -d '=' )
+  #pbs_flags="$pbs_flags -l host=$host"
+  pbs_flags="$pbs_flags:host=$host"
+fi
+
+# bigmem nodes
+host_test=$( echo $constraints | grep -ci barb[0-9] )
+if [ $host_test -gt 0 ]
+then
+  host=$( echo $constraints | cut -f 2 -d '=' )
+  #pbs_flags="$pbs_flags -l host=$host"
+  pbs_flags="$pbs_flags:host=$host"
+fi
+
+# gpu nodes
+host_test=$( echo $constraints | grep -ci barg[0-9] )
+if [ $host_test -gt 0 ]
+then
+  host=$( echo $constraints | cut -f 2 -d '=' )
+  #pbs_flags="$pbs_flags -l host=$host"
+  pbs_flags="$pbs_flags:host=$host"
+fi
+
+ampere_test=$( echo $constraints | grep -ci ampere )
+if [ $ampere_test -gt 0 ]
+then
+  pbs_flags="$pbs_flags:gpuname=ampere"
+fi
+
+hopper_test=$( echo $constraints | grep -ci hopper )
+if [ $hopper_test -gt 0 ]
+then
+  pbs_flags="$pbs_flags:gpuname=hopper"
+fi
+
+# nvcc80 is ampere
+nvcc80_test=$( echo $constraints | grep -ci nvcc80 )
+if [ $nvcc80_test -gt 0 ]
+then
+  pbs_flags="$pbs_flags:gpuarch=nvcc80"
+fi
+
+# nvcc90 is hopper
+nvcc90_test=$( echo $constraints | grep -ci nvcc90 )
+if [ $nvcc90_test -gt 0 ]
+then
+  pbs_flags="$pbs_flags:gpuarch=nvcc90"
+fi
+
+intel_test=$( echo $constraints | grep -ci intel )
+if [ $intel_test -gt 0 ]
+then
+  pbs_flags="$pbs_flags:chipman=intel"
+fi
+
+amd_test=$( echo $constraints | grep -ci amd )
+if [ $amd_test -gt 0 ]
+then
+  pbs_flags="$pbs_flags:chipman=amd"
+fi
+
+# nvidia would be grace (non-gpu)
+nvidia_test=$( echo $constraints | grep -ci nvidia )
+if [ $nvidia_test -gt 0 ]
+then
+  pbs_flags="$pbs_flags:chipman=nvidia"
+fi
+
+# elif structure avoids false positives on avx
+avx512_test=$( echo $constraints | grep -ci avx512 )
+avx2_test=$( echo $constraints | grep -ci avx2 )
+avx_test=$( echo $constraints | grep -ci avx )
+if [ $avx512_test -gt 0 ]
+then
+  pbs_flags="$pbs_flags:avx512=True"
+elif [ $avx2_test -gt 0 ]
+then
+  pbs_flags="$pbs_flags:vecarch=avx2"
+elif [ $avx_test -gt 0 ]
+then
+  pbs_flags="$pbs_flags:vecarch=avx"
+fi
+
+# NOTE  --constraint=bar can be ignored.  Only one cluster presently
+
+
+
+echo ${pbs_flags}
+
+
+

@@ -1,0 +1,206 @@
+#!/bin/bash
+#
+#  script to check for incorrect constraints
+#
+#
+# This software is the intellectual property of GDIT (formerly CSC) or any company that may obtain the rights from GDIT.  
+# The Alabama Supercomputer Authority has rights to continue using this software, but not to distribute it, 
+# even if a different professional services contractor is contracted.  Subsequent contracting organizations may use and edit
+# this software on behalf of the Alabama Supercomputer Authority, but may not distribute this or any modified version of it
+# to their other customers.
+
+
+if [ "$#" -ne 1 ]
+then
+  echo "0000.usage-check_constraints_ood-constraints"
+  exit
+  exit
+fi
+
+constraints=$1
+
+if [ -f qfile3 ]
+then
+  read num_nodes cpus_per_node mem_mb gpus_per_node < qfile3
+  rm qfile3
+else
+  echo "0000.ERROR-check_constraints_ood-qfile3-not-found-check-permissions"
+  echo "fail" >qfile4
+  exit
+fi
+
+if [ -f qfile5 ]
+then
+  read queue < qfile5
+  rm qfile5
+else
+  echo "0000.ERROR-qfile5-not-found-check-permissions"
+  echo "fail" >qfile4
+  exit
+fi
+
+if [ $num_nodes == "NA" ]
+then
+  total_cpus=$cpus_per_node
+elif [ $cpus_per_node == "NA" ]
+then
+  total_cpus=$num_nodes
+else
+  total_cpus=$((num_nodes*cpus_per_node))
+fi
+
+# Set for shared memory, distributed or other
+min_cpus_per_node=""
+
+if [ $num_nodes == "NA" ]
+then
+
+  # error trap
+  if [ $cpus_per_node == "NA" ]
+  then
+    echo "0000.ERROR-nodes-and-cpus-cant-both-be-NA"
+    echo "fail" >qfile4
+    exit
+  fi
+
+  # shared memory
+  min_cpus_per_node=$total_cpus
+
+else
+
+  if [ $cpus_per_node == "NA" ]
+  then
+    # distributed memory ( can run multiple or single node )
+    min_cpus_per_node=$(($total_cpus/num_nodes))
+    remainder=$(($total_cpus%num_nodes))
+    if [ "$remainder" -gt "0" ]
+    then
+      min_cpus_per_node=$(($min_cpus_per_node+1))
+    fi
+
+  else
+
+    # distributed memory ( fixed cores per node )
+    min_cpus_per_node=$(($cpus_per_node/num_nodes))
+
+  fi
+
+fi
+
+# Check for too many cores per node for architecture
+#echo "min_cpus_per_node=$min_cpus_per_node"
+
+ivy_check=`echo $constraints | grep ivy-bridge | wc -l`
+if [ "$ivy_check" -gt "0" ]
+then
+  echo "0000.ERROR-ASA-X-does-not-have-ivy-bridge-processors"
+  echo "fail" >qfile4
+  exit
+fi
+
+broadwell_check=`echo $constraints | grep broadwell | wc -l`
+if [ "$broadwell_check" -gt "0" ]
+then
+  echo "0000.ERROR-ASA-X-does-not-have-broadwell-processors"
+  echo "fail" >qfile4
+  exit
+fi
+
+skylake_check=`echo $constraints | grep skylake | wc -l`
+if [ "$skylake_check" -gt "0" ]
+then
+  echo "0000.ERROR-ASA-X-does-not-have-skylake-processors"
+  echo "fail" >qfile4
+  exit
+fi
+
+milan_check=`echo $constraints | grep milan | wc -l`
+if [ "$milan_check" -gt "0" ]
+then
+  if [ "$min_cpus_per_node" -gt "128" ] 
+  then
+    echo "0000.ERROR-No-more-than-128-cores-on-milan-nodes"
+    echo "fail" >qfile4
+    exit
+  fi
+fi
+
+genoa_check=`echo $constraints | grep genoa | wc -l`
+if [ "$genoa_check" -gt "0" ]
+then
+  if [ "$min_cpus_per_node" -gt "192" ] 
+  then
+    echo "0000.ERROR-No-more-than-192-cores-on-genoa-nodes"
+    echo "fail" >qfile4
+    exit
+  fi
+fi
+
+icelake_check=`echo $constraints | grep icelake | wc -l`
+if [ "$icelake_check" -gt "0" ]
+then
+  if [ "$min_cpus_per_node" -gt "192" ] 
+  then
+    echo "0000.ERROR-No-more-than-192-cores-on-icelake-nodes"
+    echo "fail" >qfile4
+    exit
+  fi
+fi
+
+genoa_check=`echo $constraints | grep genoa | wc -l`
+if [ "$genoa_check" -gt "0" ]
+then
+  if [ "$min_cpus_per_node" -gt "192" ] 
+  then
+    echo "0000.ERROR-No-more-than-192-cores-on-genoa-nodes"
+    echo "fail" >qfile4
+    exit
+  fi
+fi
+
+bar_check=`echo $constraints | grep bar | wc -l`
+if [ "$bar_check" -gt "0" ]
+then
+  if [ "$min_cpus_per_node" -gt "192" ] 
+  then
+    echo "0000.ERROR-No-more-than-192-cores-on-bar-nodes"
+    echo "fail" >qfile4
+    exit
+  fi
+fi
+
+avx_check=`echo $constraints | grep avx | wc -l`
+if [ "$avx_check" -gt "0" ]
+then
+  if [ "$min_cpus_per_node" -gt "192" ]
+  then
+    echo "0000.ERROR-No-more-than-192-cores-on-avx-nodes"
+    echo "fail" >qfile4
+    exit
+  fi
+fi
+
+fma_check=`echo $constraints | grep fma | wc -l`
+if [ "$fma_check" -gt "0" ]
+then
+  if [ "$min_cpus_per_node" -gt "192" ]
+  then
+    echo "0000.ERROR-No-more-than-192-cores-on-fma-nodes"
+    echo "fail" >qfile4
+    exit
+  fi
+fi
+
+if [ "$queue" == "class" ]
+then
+  if [ "$min_cpus_per_node" -gt "128" ]
+  then
+    echo "0000.ERROR-No-more-than-192-cores-on-class-queue-nodes"
+    echo "fail" >qfile4
+    exit
+  fi
+fi
+
+# if we don't hit error above, call it good
+echo "pass" >qfile4
+

@@ -1,0 +1,24 @@
+# These are examples of all possible input flags
+# Rows beginning with # are ignored
+# foo_source is mandatory for all scripts
+
+# REQUIRED - unless set in .foo_queue
+foo_source=runamber22_tools22_shared
+# Set the name of the Amber script as foo_input1 
+foo_input1=MY_AMBER_SCRIPT
+foo_queue_name=small
+foo_job_dir=/home/MY_ACCOUNT/MY_DIRECTORY
+
+# OPTIONAL
+# foo_num_cpus is actually number of physical CPU cores
+#foo_num_cpus=2
+#foo_memory=2gb
+#foo_input2=water.log
+#foo_start_time=SOONEST
+#foo_job_name=water
+#foo_queue_email=ae
+# foo_cpu_time is actually max wall time
+#foo_cpu_time=1:00:00
+#foo_cluster=milan
+#foo_gpu=NA
+
